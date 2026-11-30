@@ -1,5 +1,8 @@
 # What's new
 
+## 2.6.2
+- Behind the scenes: the app's code is reorganized into folders (ui, dashboard, data, export, integrations) so it's easier to work on. Nothing changes in how the app looks or works.
+
 ## 2.6.1
 - **New home on GitHub.** The app now lives at VitalBio/swqa-test-tracking: updates, release notes and the install command use the new address.
 
