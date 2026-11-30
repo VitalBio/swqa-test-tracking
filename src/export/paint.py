@@ -930,14 +930,9 @@ class Painter(es.Renderer):
                                                                    "Support Request" for r in inst["open"]) else "ticket")
                                           + ("s" if n != 1 else ""),
                                      note=", ".join(r["key"] for r in inst["open"]), right=last_d, right_color="ink2"))
-                elif inst["logged"]:              # a ticket logged in these dates, already closed
-                    m = len(inst["logged"])
-                    rows.append(dict(link_html=name, tag="HW Support Closed",
-                                     text=f"{m} support request{'s' if m != 1 else ''} in these dates · closed",
-                                     note=", ".join(r["key"] for r in inst["logged"]), right=last_d, right_color="ink2"))
-                else:                             # no hardware tickets in these dates, none still open
+                else:                             # nothing open (closed requests count as functional)
                     rows.append(dict(link_html=name, tag="Functional", tag_color="good",
-                                     text="no hardware support requests", right=last_d, right_color="ink2"))
+                                     text="no open hardware support requests", right=last_d, right_color="ink2"))
             body.append(vstack([k.label("Instruments", width), k.table(rows, width)], 6))
         if self.opt("testing", "sessions"):
             if shown and ctx.rng is None:          # all dates: a summary, one row per effort

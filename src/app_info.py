@@ -7,7 +7,7 @@ build checks that they match.
 
 
 APP_TITLE   = "Test Tracker"
-APP_VERSION = "2.6.2"         # bump this for each release, then push a matching tag (v2.4.0)
+APP_VERSION = "2.6.3"         # bump this for each release, then push a matching tag (v2.4.0)
 APP_CHANNEL = "stable"        # "stable" or "testing": testing releases are published as GitHub
                               # pre-releases, so the ⬆ Update button on stable copies never offers them
 REFRESH_MS  = 60_000          # pull changes from the sheet every minute
