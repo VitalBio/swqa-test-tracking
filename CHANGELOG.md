@@ -2,6 +2,7 @@
 
 ## 2.6.3
 - **Simpler instrument status in exports.** An instrument whose support requests are all closed now shows as *Functional*, instead of *HW Support Closed*.
+- **Functional means Done or Monitored.** A support request that's *In Testing* now still counts as open, so its instrument shows *HW Support Requested* (on the Feature Testing tab, the Instrument Status card and exports). Only Done or Monitored requests count as resolved.
 
 ## 2.6.2
 - Behind the scenes: the app's code is reorganized into folders (ui, dashboard, data, export, integrations) so it's easier to work on. Nothing changes in how the app looks or works.

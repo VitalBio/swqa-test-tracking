@@ -453,10 +453,9 @@ def _inst_label(spellings):
         return f"{head.upper()}-{num}"
     return best.strip()
 
-# A hardware support request in one of these states has been looked at and (usually) fixed:
-# it's being tested or watched, so it doesn't make the instrument "support requested".
-# Open ones are In Progress, Triage, Diagnosing…
-SUPPORT_RESOLVED = {"in testing", "monitored", "monitoring"}
+# A hardware support request counts as resolved (instrument Functional) only when it's Done
+# (JIRA's done category) or Monitored. Everything else, In Testing included, is still open.
+SUPPORT_RESOLVED = {"monitored", "monitoring"}
 
 def support_resolved(t):
     """Is this hardware support request (from testing["support"]) no longer open?"""
