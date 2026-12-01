@@ -22,14 +22,14 @@ Build a double-clickable app:
     ./scripts/build_mac.sh
 """
 
-import os, subprocess, sys
+import os, subprocess, sys, time
 from datetime import date, datetime
 
 from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QMessageBox, QDialog, QDialogButtonBox, QShortcut, QComboBox, QTabWidget,
     QMenu, QPlainTextEdit, QAbstractItemView, QInputDialog)
-from PyQt5.QtCore import Qt, QThreadPool, QTimer, QUrl
+from PyQt5.QtCore import QByteArray, Qt, QThreadPool, QTimer, QUrl
 from PyQt5.QtGui import QKeySequence
 
 from dashboard import blocks
@@ -50,6 +50,8 @@ from ui.dates import DateBar
 from ui.settings_dialogs import ColorsDialog, NewPasscodeDialog, SettingsDialog
 from ui.updates import (
     VersionsDialog, WhatsNewDialog, _changelog_sections, _changelog_text, _fetch_releases)
+from ui import updates as ota
+from ui.updates import UpdateOfferDialog
 from ui.card_editors import (
     AddChartDialog, CardColorsDialog, CardScopeDialog, CardSettingsDialog, TileDialog,
     default_spec, spec_from_block)
@@ -182,6 +184,16 @@ class TrackerApp(QMainWindow):
         self.update_timer = QTimer(self)
         self.update_timer.timeout.connect(self._check_for_update)
         self.update_timer.start(3600 * 1000)          # and again every hour
+        # a new release is downloaded in the background, then a pop-up offers to update
+        self._staged = None                            # (tag, path of the downloaded .app)
+        self._downloading = None
+        self._later = {}                               # {tag: time to ask again} after "Ask me later"
+        self._asking = False
+        self.ota_timer = QTimer(self)
+        self.ota_timer.timeout.connect(self._offer_update)
+        self.ota_timer.start(60 * 1000)               # a postponed or snoozed offer is retried
+        ota.tidy_after_update()
+        self._resume_after_update()
 
     def _build_ui(self):
         central = QWidget()
@@ -1391,10 +1403,19 @@ class TrackerApp(QMainWindow):
             self._tasks.discard(task)
             if _version_tuple(tag) > _version_tuple(APP_VERSION):
                 self.latest = tag
+                if self._staged and self._staged[0] == tag:
+                    if manual:
+                        self._install_update()
+                    return
                 self.update_btn.setText(f"⬆ Update to {tag}")
                 self.update_btn.setToolTip("A newer version is available. Click to install it.")
                 self.update_btn.show()
-                if manual:
+                if self.auto_update() and not manual:
+                    if ota.can_update_itself():
+                        self._download_update(tag, getattr(self, "_latest_zip", None))
+                    else:
+                        self._offer_update()        # can't swap itself: offer the installer
+                elif manual:
                     self._install_update()
             elif manual:
                 QMessageBox.information(self, "No updates",
@@ -1419,6 +1440,15 @@ class TrackerApp(QMainWindow):
     def _install_update(self):
         if not (getattr(sys, "frozen", False) and sys.platform == "darwin"):
             _open_link(f"https://github.com/{REPO}/releases/latest")
+            return
+        if self._staged:                               # already downloaded: just restart
+            tag = self._staged[0]
+            if QMessageBox.question(
+                    self, "Update Test Tracker",
+                    f"Restart now to update to {tag}?\n\nIt takes a few seconds and reopens where you "
+                    "were. Otherwise it updates by itself when you're not using it, or when you quit.",
+                    QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) == QMessageBox.Yes:
+                self._apply_staged(relaunch=True)
             return
         reply = QMessageBox.question(
             self, "Update Test Tracker",
@@ -1586,6 +1616,109 @@ class TrackerApp(QMainWindow):
     def closeEvent(self, event):
         self.pool.waitForDone(5000)     # let an in-flight save finish
         super().closeEvent(event)
+
+    # ── updating by itself ────────────────────────────────────────────────────
+
+    def auto_update(self):
+        """Offer new versions in a pop-up as soon as they're out (on unless turned off in Versions…)."""
+        return self.cfg.get("auto_update", True)
+
+    def set_auto_update(self, on):
+        self.cfg["auto_update"] = bool(on)
+        store.save_config(self.cfg)
+        if on and getattr(self, "latest", None):
+            if ota.can_update_itself() and not self._staged:
+                self._download_update(self.latest, getattr(self, "_latest_zip", None))
+
+    def _download_update(self, tag, zip_url=None):
+        if self._downloading == tag:
+            return
+        self._downloading = tag
+        task = _Task(lambda: ota.download_update(tag, zip_url))
+
+        def done(app):
+            self._tasks.discard(task)
+            self._downloading = None
+            self._staged = (tag, app)
+            self.update_btn.setText(f"⬆ Restart to update to {tag}")
+            self.update_btn.setToolTip("Downloaded and ready. Click to restart and update now.")
+            self.update_btn.show()
+            self._offer_update()
+
+        def failed(exc):                               # keep the Update button; try again next hour
+            self._tasks.discard(task)
+            self._downloading = None
+
+        task.signals.done.connect(done)
+        task.signals.failed.connect(failed)
+        self._tasks.add(task)
+        self.net_pool.start(task)
+
+    def _offer_update(self):
+        """The pop-up: Update now or Ask me later. Waits while a card is being edited or another
+        window is open, so it never interrupts; after Ask me later it asks again in a few hours."""
+        tag = self._staged[0] if self._staged else getattr(self, "latest", None)
+        if not tag or self._asking or getattr(self, "_updating", False) or not self.auto_update():
+            return
+        if _version_tuple(tag) <= _version_tuple(APP_VERSION) or time.time() < self._later.get(tag, 0):
+            return
+        if ota.can_update_itself() and not self._staged:
+            return                                     # still downloading
+        if self.editing or self._busy_editing() or any(
+                w.isVisible() and w is not self and isinstance(w, QDialog)
+                and not isinstance(w, WhatsNewDialog) for w in QApplication.topLevelWidgets()):
+            return                                     # busy: the timer tries again in a minute
+        self._asking = True
+        try:
+            dlg = UpdateOfferDialog(self, tag)
+            ok = dlg.exec_() == QDialog.Accepted
+        finally:
+            self._asking = False
+        if ok:
+            if self._staged:
+                self._apply_staged(relaunch=True)
+            else:
+                self._run_installer(getattr(self, "_latest_zip", None))
+        else:
+            self._later[tag] = time.time() + LATER_HOURS * 3600
+
+    def _apply_staged(self, relaunch):
+        """Install the downloaded update now: remember where you were, close, swap, reopen."""
+        if not self._staged or getattr(self, "_updating", False):
+            return
+        self._updating = True
+        page = self.tabs.currentWidget()
+        self.cfg["resume"] = {"geometry": bytes(self.saveGeometry().toBase64()).decode(),
+                              "tab": self.tabs.tabText(self.tabs.indexOf(page)) if page else "",
+                              "from": APP_VERSION}
+        store.save_config(self.cfg)
+        ota.apply_update(self._staged[1], relaunch=relaunch)
+        self._set_status(f"Updating to {self._staged[0]}… it reopens by itself.")
+        QTimer.singleShot(300, QApplication.quit)
+
+    def _resume_after_update(self):
+        """After updating, reopen at the same size, place and tab."""
+        r = self.cfg.pop("resume", None)
+        if not r:
+            return
+        store.save_config(self.cfg)
+        if r.get("geometry"):
+            self.restoreGeometry(QByteArray.fromBase64(r["geometry"].encode()))
+        want = r.get("tab")
+
+        def pick(tries=10):
+            for i in range(self.tabs.count()):
+                if self.tabs.tabText(i) == want:
+                    self.tabs.setCurrentIndex(i)
+                    return
+            if tries:                                   # sheet tabs appear once the data loads
+                QTimer.singleShot(1000, lambda: pick(tries - 1))
+        if want:
+            QTimer.singleShot(0, pick)
+        self._set_status(f"Updated from v{r.get('from', '?')} to v{APP_VERSION}.")
+
+
+LATER_HOURS = 4            # "Ask me later" asks again after this long (or when the app next opens)
 
 
 ERROR_LOG = os.path.join(store.DATA_DIR, "errors.log")

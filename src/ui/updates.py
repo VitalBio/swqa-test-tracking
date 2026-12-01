@@ -6,7 +6,7 @@ import os, re, sys
 
 from PyQt5.QtWidgets import (
     QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame, QDialog, QDialogButtonBox,
-    QListWidget, QListWidgetItem, QTextBrowser)
+    QListWidget, QListWidgetItem, QTextBrowser, QCheckBox)
 from PyQt5.QtCore import Qt
 
 from data import store
@@ -119,6 +119,58 @@ def _local_builds():
     return out
 
 
+def fetch_release_notes(tag):
+    """The CHANGELOG.md sections newer than this version, from the release `tag` on GitHub."""
+    import requests
+    r = requests.get(f"https://raw.githubusercontent.com/{REPO}/{tag}/CHANGELOG.md", timeout=8)
+    r.raise_for_status()
+    mine = _version_tuple(APP_VERSION)
+    return [(h, body) for v, h, body in _changelog_sections(r.text)
+            if v and mine < v <= _version_tuple(tag)]
+
+
+class UpdateOfferDialog(QDialog):
+    """A new version is out: Update now, or Ask me later. Shows what's new in it."""
+
+    def __init__(self, win, tag):
+        super().__init__(win)
+        self.setWindowTitle("Update available")
+        self.resize(560, 460)
+        root = QVBoxLayout(self)
+        root.setSpacing(10)
+        title = QLabel(f"Test Tracker {tag} is available")
+        title.setStyleSheet("font-size:18px; font-weight:bold;")
+        root.addWidget(title)
+        root.addWidget(_small_label(
+            f"You have v{APP_VERSION}. Updating takes a few seconds: the app restarts where you were. "
+            "Nothing in the sheet is affected.", MUTED))
+        self.view = QTextBrowser()
+        self.view.setOpenExternalLinks(True)
+        self.view.setFrameShape(QFrame.NoFrame)
+        self.view.setStyleSheet("QTextBrowser { background: transparent; font-size:13px; }")
+        self.view.setMarkdown("*Loading what's new…*")
+        root.addWidget(self.view, 1)
+        buttons = QDialogButtonBox()
+        later = buttons.addButton("Ask me later", QDialogButtonBox.RejectRole)
+        now = buttons.addButton("Update now", QDialogButtonBox.AcceptRole)
+        now.setObjectName("primary")
+        now.setDefault(True)
+        later.setAutoDefault(False)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        root.addWidget(buttons)
+        self.task = _Task(lambda: fetch_release_notes(tag))
+        self.task.signals.done.connect(self._notes)
+        self.task.signals.failed.connect(lambda e: self.view.setMarkdown(
+            f"[See what's new in {tag} on GitHub](https://github.com/{REPO}/releases/tag/{tag})"))
+        win.net_pool.start(self.task)
+
+    def _notes(self, secs):
+        self.view.setMarkdown("\n".join(f"## {h}\n\n{body}\n" for h, body in secs)
+                              or "No release notes for this version.")
+        self.view.verticalScrollBar().setValue(0)
+
+
 class VersionsDialog(QDialog):
     """Install any published version — to go back to the stable build, or try a testing one."""
 
@@ -149,9 +201,15 @@ class VersionsDialog(QDialog):
         bottom.addWidget(page)
         bottom.addStretch(1)
         bottom.addWidget(buttons)
+        self.auto = QCheckBox("Ask me to update as soon as a new version is out")
+        self.auto.setChecked(win.auto_update())
+        self.auto.setToolTip("A new version downloads in the background, then a pop-up offers to "
+                             "update now (it restarts where you were and shows what's new) or later.")
+        self.auto.toggled.connect(win.set_auto_update)
         root = QVBoxLayout(self)
         root.addWidget(intro)
         root.addWidget(self.list, 1)
+        root.addWidget(self.auto)
         root.addLayout(bottom)
         self.releases = []
         self.task = _Task(_fetch_releases)
@@ -190,3 +248,107 @@ class VersionsDialog(QDialog):
     def chosen(self):
         item = self.list.currentItem()
         return item.data(Qt.UserRole) if item else None
+
+
+# ── updating by itself (over the air) ─────────────────────────────────────────
+# A newer release is downloaded in the background and unpacked next to the app's settings.
+# It's swapped in when Test Tracker hasn't been used for a while (and nothing is being
+# edited), or when you quit it — never in the middle of something. What's new opens after.
+
+UPDATES_DIR = os.path.join(store.DATA_DIR, "updates")
+ZIP_NAME = "Test-Tracker-mac.zip"
+
+
+def app_bundle():
+    """The running Test Tracker.app, or None when run from source (or not on a Mac)."""
+    if not (getattr(sys, "frozen", False) and sys.platform == "darwin"):
+        return None
+    p = os.path.abspath(sys.executable)
+    while p != "/" and not p.endswith(".app"):
+        p = os.path.dirname(p)
+    return p if p.endswith(".app") else None
+
+
+def can_update_itself():
+    """Can this copy replace itself (the folder it's in is writable)?"""
+    b = app_bundle()
+    return bool(b) and os.access(os.path.dirname(b), os.W_OK)
+
+
+def bundle_version(app):
+    """The version in an .app's Info.plist, as a tuple (or None)."""
+    import plistlib
+    try:
+        with open(os.path.join(app, "Contents", "Info.plist"), "rb") as f:
+            return _version_tuple(plistlib.load(f).get("CFBundleShortVersionString"))
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        return None
+
+
+def release_zip_url(tag):
+    return f"https://github.com/{REPO}/releases/download/{tag}/{ZIP_NAME}"
+
+
+def download_update(tag, zip_url=None, folder=None):
+    """Download release `tag` and unpack it into the updates folder. Returns the path of the
+    unpacked .app, once its version is checked to be `tag`. Runs in the background."""
+    import shutil, subprocess, requests
+    folder = folder or UPDATES_DIR
+    want = _version_tuple(tag)
+    dest = os.path.join(folder, tag.lstrip("v"))
+    app = os.path.join(dest, "Test Tracker.app")
+    if bundle_version(app) == want:
+        return app                                   # already downloaded
+    shutil.rmtree(folder, ignore_errors=True)        # an older download that wasn't installed
+    os.makedirs(dest)
+    zp = os.path.join(dest, "app.zip")
+    with requests.get(zip_url or release_zip_url(tag), stream=True, timeout=30) as r:
+        r.raise_for_status()
+        with open(zp + ".part", "wb") as f:
+            for chunk in r.iter_content(1 << 20):
+                f.write(chunk)
+    os.replace(zp + ".part", zp)
+    subprocess.run(["/usr/bin/ditto", "-x", "-k", zp, dest], check=True, capture_output=True)
+    os.remove(zp)
+    got = bundle_version(app)
+    if got != want:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise RuntimeError(f"the download is version {got}, not {tag}")
+    subprocess.run(["/usr/bin/xattr", "-dr", "com.apple.quarantine", app], capture_output=True)
+    return app
+
+
+def swap_script(old, new, pid, relaunch, folder=None):
+    """A shell script that waits for this app (pid) to close, puts `new` in place of `old`,
+    and optionally reopens it (in the background, so it doesn't take the focus). The new copy
+    is moved next to the old one first, so the switch itself is two renames."""
+    from shlex import quote
+    folder = folder or UPDATES_DIR
+    return f"""
+old={quote(old)}; new={quote(new)}
+for i in $(seq 1 120); do kill -0 {pid} 2>/dev/null || break; sleep 0.5; done
+kill -9 {pid} 2>/dev/null && sleep 1
+rm -rf "$old.new" "$old.old"
+mv "$new" "$old.new" || exit 1
+if mv "$old" "$old.old"; then
+    if mv "$old.new" "$old"; then rm -rf "$old.old"; else mv "$old.old" "$old"; fi
+fi
+rm -rf "$old.new" {quote(folder)}
+{'open -g "$old"' if relaunch == "background" else 'open "$old"' if relaunch else ''}
+"""
+
+
+def apply_update(new_app, relaunch):
+    """Start the swap; the caller then quits the app. relaunch: False, True, or "background"."""
+    import subprocess
+    subprocess.Popen(["/bin/bash", "-c", swap_script(app_bundle(), new_app, os.getpid(), relaunch)],
+                     start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def tidy_after_update():
+    """Remove what an interrupted swap may have left next to the app."""
+    import shutil
+    b = app_bundle()
+    if b and os.path.isdir(b):
+        for extra in (b + ".new", b + ".old"):
+            shutil.rmtree(extra, ignore_errors=True)

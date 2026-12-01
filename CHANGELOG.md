@@ -1,5 +1,8 @@
 # What's new
 
+## 2.7.0
+- **Updates come to you.** When a new version is published, Test Tracker downloads it in the background and then asks: *Update now* or *Ask me later*. The pop-up shows what's new in it. *Update now* restarts the app in a few seconds, at the same size and on the same tab, and shows the release notes. *Ask me later* asks again in a few hours. The pop-up waits while you're editing a card or have another window open, so it never interrupts. You can turn it off under Settings → *Versions…*. The *⬆ Update* button in the bottom bar still works too.
+
 ## 2.6.3
 - **Simpler instrument status in exports.** An instrument whose support requests are all closed now shows as *Functional*, instead of *HW Support Closed*.
 - **Functional means Done or Monitored.** A support request that's *In Testing* now still counts as open, so its instrument shows *HW Support Requested* (on the Feature Testing tab, the Instrument Status card and exports). Only Done or Monitored requests count as resolved.
