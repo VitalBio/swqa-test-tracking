@@ -1,13 +1,13 @@
 """Draw the app icon and write assets/icon.png + assets/icon.icns (macOS), and the in-app logo
-(assets/logo.png: the same icon in the app's plum, shown at the top of the sidebar)."""
+(assets/logo.png, shown at the top of the sidebar). Both are plum, like the app's theme."""
 import os, shutil, subprocess, sys
 from PyQt5.QtCore import Qt, QRectF, QPointF
 from PyQt5.QtGui import QGuiApplication, QImage, QPainter, QColor, QPen, QPainterPath
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
 
-# (background, the slice still to go): the Dock icon, and the in-app logo in the theme's plum
-DOCK, LOGO = ("#1D6F9E", "#9CC7E6"), ("#7B5CC4", "#C9BAF0")
+# (background, the slice still to go): plum, like the app's theme (the Dock icon was blue before 2.9)
+DOCK = LOGO = ("#7B5CC4", "#C9BAF0")
 
 def draw(size, colors=DOCK):
     bg_color, rest_color = colors
