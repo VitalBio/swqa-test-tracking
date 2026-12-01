@@ -91,7 +91,7 @@ class Sidebar(QFrame):
         brand = QHBoxLayout()
         brand.setSpacing(10)
         logo = QLabel()
-        icon = _asset("icon.png")
+        icon = _asset("logo.png") or _asset("icon.png")     # the icon in the theme's plum
         if icon:
             pm = QPixmap(icon).scaled(64, 64, Qt.KeepAspectRatio, Qt.SmoothTransformation)
             pm.setDevicePixelRatio(2.0)                     # 32 pt, sharp on Retina

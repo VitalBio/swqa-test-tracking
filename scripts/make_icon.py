@@ -1,11 +1,16 @@
-"""Draw the app icon and write assets/icon.png + assets/icon.icns (macOS)."""
+"""Draw the app icon and write assets/icon.png + assets/icon.icns (macOS), and the in-app logo
+(assets/logo.png: the same icon in the app's plum, shown at the top of the sidebar)."""
 import os, shutil, subprocess, sys
 from PyQt5.QtCore import Qt, QRectF, QPointF
 from PyQt5.QtGui import QGuiApplication, QImage, QPainter, QColor, QPen, QPainterPath
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
 
-def draw(size):
+# (background, the slice still to go): the Dock icon, and the in-app logo in the theme's plum
+DOCK, LOGO = ("#1D6F9E", "#9CC7E6"), ("#7B5CC4", "#C9BAF0")
+
+def draw(size, colors=DOCK):
+    bg_color, rest_color = colors
     img = QImage(size, size, QImage.Format_ARGB32)
     img.fill(Qt.transparent)
     p = QPainter(img)
@@ -13,14 +18,14 @@ def draw(size):
     s = size / 1024
     bg = QPainterPath()
     bg.addRoundedRect(QRectF(100 * s, 100 * s, 824 * s, 824 * s), 185 * s, 185 * s)
-    p.fillPath(bg, QColor("#1D6F9E"))
+    p.fillPath(bg, QColor(bg_color))
     # a donut chart: most of it done, a slice still to go
     ring = QRectF(250 * s, 250 * s, 524 * s, 524 * s)
     pen = QPen(QColor("#FFFFFF"), 110 * s)
     pen.setCapStyle(Qt.FlatCap)
     p.setPen(pen)
     p.drawArc(ring.adjusted(55 * s, 55 * s, -55 * s, -55 * s), 90 * 16, -270 * 16)
-    pen.setColor(QColor("#9CC7E6"))
+    pen.setColor(QColor(rest_color))
     p.setPen(pen)
     p.drawArc(ring.adjusted(55 * s, 55 * s, -55 * s, -55 * s), 90 * 16 - 275 * 16, -80 * 16)
     # a check mark in the middle
@@ -38,6 +43,7 @@ def draw(size):
 if __name__ == "__main__":
     app = QGuiApplication(sys.argv)
     draw(1024).save(os.path.join(ROOT, "icon.png"))
+    draw(256, LOGO).save(os.path.join(ROOT, "logo.png"))
     if sys.platform == "darwin":
         iconset = os.path.join(ROOT, "icon.iconset")
         os.makedirs(iconset, exist_ok=True)
