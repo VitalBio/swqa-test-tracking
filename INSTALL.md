@@ -1,4 +1,6 @@
-# Install Test Tracker on your Mac
+# Install Quest Log on your Mac
+
+*Quest Log was called Test Tracker before version 2.8. Updating replaces Test Tracker with Quest Log, and keeps your settings.*
 
 Setup takes about 2 minutes. You'll need a Mac with Apple Silicon (M1 or newer), which is
 any Mac from late 2020 onwards. To check, open the  Apple menu → **About This Mac** and
@@ -13,9 +15,9 @@ look for **Chip: Apple M…**.
    curl -fsSL https://raw.githubusercontent.com/VitalBio/swqa-test-tracking/main/install.sh | bash
    ```
 
-3. When it says **✓ Installed**, Test Tracker opens automatically. You can close Terminal.
+3. When it says **✓ Installed**, Quest Log opens automatically. You can close Terminal.
 
-From now on, open it like any other app: press **⌘ Space**, type `Test Tracker`, and press
+From now on, open it like any other app: press **⌘ Space**, type `Quest Log`, and press
 **Return**.
 
 ## Step 2: Connect to the team's sheet
@@ -54,12 +56,12 @@ do that once: those versions can't see new updates by themselves.
 <summary><b>Download it instead of using Terminal</b></summary>
 
 1. Go to the [latest release](https://github.com/VitalBio/swqa-test-tracking/releases/latest)
-   and download **Test-Tracker-mac.zip**.
-2. Double-click the zip, then drag **Test Tracker** into your **Applications** folder.
+   and download **Quest-Log-mac.zip**.
+2. Double-click the zip, then drag **Quest Log** into your **Applications** folder.
 3. Open it. macOS warns that it *"can't be opened"* or that *Apple could not verify it*,
    because the app isn't registered with Apple. Click **Done**.
 4. Open **System Settings → Privacy & Security**, scroll down to
-   *"Test Tracker was blocked…"*, click **Open Anyway**, and enter your Mac password.
+   *"Quest Log was blocked…"*, click **Open Anyway**, and enter your Mac password.
 
 You only need to do this once. The Terminal method above skips this warning.
 
@@ -82,7 +84,7 @@ Python 3: download the code, then run `./scripts/build_mac.sh --install` in Term
 | "Changed by someone else" | Someone edited the same cell since your last sync. Choose whether to keep theirs or replace it with yours. |
 | Can't edit a tab | Tabs filled in automatically (like *Automated Bug Statuses*) are read-only. Cells with formulas are too. |
 | App won't open after downloading the zip | Follow step 4 of *Download it instead of using Terminal* above. |
-| Want to uninstall | Drag **Test Tracker** from Applications to the Trash. To also remove its settings, delete `~/Library/Application Support/TestTracker`. |
+| Want to uninstall | Drag **Quest Log** from Applications to the Trash. To also remove its settings, delete `~/Library/Application Support/TestTracker`. |
 
 ---
 

@@ -56,7 +56,7 @@ def ref_of(version):
 
 # ── tokens (macOS Keychain; a private file elsewhere) ─────────────────────────
 
-SERVICE = "TestTracker"
+SERVICE = "TestTracker"                 # Keychain entry: old name kept so tokens carry over
 
 def get_secret(name):
     if sys.platform == "darwin":

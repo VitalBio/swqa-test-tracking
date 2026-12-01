@@ -5,7 +5,7 @@
    ```
    curl -fsSL https://raw.githubusercontent.com/VitalBio/swqa-test-tracking/main/install.sh | bash
    ```
-3. When it says **✓ Installed**, Test Tracker opens. From then on, open it with **⌘ Space** → `Test Tracker`.
+3. When it says **✓ Installed**, Quest Log opens. From then on, open it with **⌘ Space** → `Quest Log`.
 4. The first time, paste the release's **Google Sheet link**, click **Add**, then **Save**. Ask Shiv for the link and the key file. If you already use Qave Inventory, the key is picked up automatically.
 
 ## Update

@@ -11,7 +11,7 @@ from PyQt5.QtCore import Qt
 
 from data import store
 
-from app_info import APP_CHANNEL, APP_VERSION, REPO
+from app_info import APP_CHANNEL, APP_TITLE, APP_VERSION, REPO
 from ui.common import MUTED, _Task, _open_link, _small_label, _version_tuple
 
 
@@ -107,12 +107,12 @@ def _fetch_releases():
 
 
 def _local_builds():
-    """Builds kept on this Mac (~/Library/Application Support/TestTracker/builds/Test-Tracker-X.Y.Z.zip),
+    """Builds kept on this Mac (~/Library/Application Support/TestTracker/builds/Quest-Log-X.Y.Z.zip),
     e.g. a testing build to fall back to that was never published."""
     folder = os.path.join(store.DATA_DIR, "builds")
     out = []
     for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
-        m = re.match(r"Test-Tracker-(\d+\.\d+\.\d+)\.zip$", name)
+        m = re.match(r"(?:Quest-Log|Test-Tracker)-(\d+\.\d+\.\d+)\.zip$", name)
         if m:
             out.append({"tag": "v" + m.group(1), "date": "", "testing": True, "local": True,
                         "zip": "file://" + os.path.join(folder, name).replace(" ", "%20")})
@@ -138,7 +138,7 @@ class UpdateOfferDialog(QDialog):
         self.resize(560, 460)
         root = QVBoxLayout(self)
         root.setSpacing(10)
-        title = QLabel(f"Test Tracker {tag} is available")
+        title = QLabel(f"{APP_TITLE} {tag} is available")
         title.setStyleSheet("font-size:18px; font-weight:bold;")
         root.addWidget(title)
         root.addWidget(_small_label(
@@ -251,16 +251,17 @@ class VersionsDialog(QDialog):
 
 
 # ── updating by itself (over the air) ─────────────────────────────────────────
-# A newer release is downloaded in the background and unpacked next to the app's settings.
-# It's swapped in when Test Tracker hasn't been used for a while (and nothing is being
-# edited), or when you quit it — never in the middle of something. What's new opens after.
+# A newer release is downloaded in the background and unpacked next to the app's settings,
+# then a pop-up offers Update now / Ask me later. Update now swaps it in and reopens the app,
+# which shows What's new. (Before 2.8 the app was called Test Tracker.app; a swap installs
+# the new bundle under its own name and removes the old one.)
 
 UPDATES_DIR = os.path.join(store.DATA_DIR, "updates")
-ZIP_NAME = "Test-Tracker-mac.zip"
+ZIP_NAME = "Quest-Log-mac.zip"
 
 
 def app_bundle():
-    """The running Test Tracker.app, or None when run from source (or not on a Mac)."""
+    """The running app bundle (Quest Log.app), or None when run from source (or not on a Mac)."""
     if not (getattr(sys, "frozen", False) and sys.platform == "darwin"):
         return None
     p = os.path.abspath(sys.executable)
@@ -296,8 +297,8 @@ def download_update(tag, zip_url=None, folder=None):
     folder = folder or UPDATES_DIR
     want = _version_tuple(tag)
     dest = os.path.join(folder, tag.lstrip("v"))
-    app = os.path.join(dest, "Test Tracker.app")
-    if bundle_version(app) == want:
+    app = _app_in(dest)
+    if app and bundle_version(app) == want:
         return app                                   # already downloaded
     shutil.rmtree(folder, ignore_errors=True)        # an older download that wasn't installed
     os.makedirs(dest)
@@ -310,7 +311,8 @@ def download_update(tag, zip_url=None, folder=None):
     os.replace(zp + ".part", zp)
     subprocess.run(["/usr/bin/ditto", "-x", "-k", zp, dest], check=True, capture_output=True)
     os.remove(zp)
-    got = bundle_version(app)
+    app = _app_in(dest)
+    got = bundle_version(app) if app else None
     if got != want:
         shutil.rmtree(folder, ignore_errors=True)
         raise RuntimeError(f"the download is version {got}, not {tag}")
@@ -318,23 +320,32 @@ def download_update(tag, zip_url=None, folder=None):
     return app
 
 
+def _app_in(folder):
+    """The .app unpacked in folder (its name may be Quest Log.app, or Test Tracker.app before 2.8)."""
+    apps = sorted(n for n in (os.listdir(folder) if os.path.isdir(folder) else []) if n.endswith(".app"))
+    return os.path.join(folder, apps[0]) if apps else None
+
+
 def swap_script(old, new, pid, relaunch, folder=None):
-    """A shell script that waits for this app (pid) to close, puts `new` in place of `old`,
-    and optionally reopens it (in the background, so it doesn't take the focus). The new copy
-    is moved next to the old one first, so the switch itself is two renames."""
+    """A shell script that waits for this app (pid) to close, then installs `new` beside `old`
+    under its own name (Quest Log.app), removes `old` if that's a different name (Test Tracker.app),
+    and optionally reopens it. The new copy is moved next to the old one first, so the switch
+    itself is renames; if one fails, the old copy is put back."""
     from shlex import quote
     folder = folder or UPDATES_DIR
+    target = os.path.join(os.path.dirname(old), os.path.basename(new))
     return f"""
-old={quote(old)}; new={quote(new)}
+old={quote(old)}; new={quote(new)}; target={quote(target)}
 for i in $(seq 1 120); do kill -0 {pid} 2>/dev/null || break; sleep 0.5; done
 kill -9 {pid} 2>/dev/null && sleep 1
-rm -rf "$old.new" "$old.old"
-mv "$new" "$old.new" || exit 1
+rm -rf "$target.new" "$old.old"
+mv "$new" "$target.new" || exit 1
 if mv "$old" "$old.old"; then
-    if mv "$old.new" "$old"; then rm -rf "$old.old"; else mv "$old.old" "$old"; fi
+    if [ "$target" != "$old" ]; then rm -rf "$target"; fi
+    if mv "$target.new" "$target"; then rm -rf "$old.old"; else mv "$old.old" "$old"; target="$old"; fi
 fi
-rm -rf "$old.new" {quote(folder)}
-{'open -g "$old"' if relaunch == "background" else 'open "$old"' if relaunch else ''}
+rm -rf "$target.new" {quote(folder)}
+{'open -g "$target"' if relaunch == "background" else 'open "$target"' if relaunch else ''}
 """
 
 

@@ -491,7 +491,7 @@ class Snapshot:
   <td><span style="font-size:26px; font-weight:bold; color:{t["ink"]}">{esc(self.data["title"])}</span><br>
       <span style="font-size:15px; color:{t["ink2"]}">Testing snapshot · <b>{esc(self.range_text)}</b></span></td>
   <td align="right" valign="bottom" style="color:{t["muted"]}; font-size:11px">
-      Generated {datetime.now():%b %-d, %Y at %-I:%M %p}<br>Test Tracker · sheet data from {self._synced()}</td>
+      Generated {datetime.now():%b %-d, %Y at %-I:%M %p}<br>Quest Log · sheet data from {self._synced()}</td>
 </tr></table>''')
         doc.setTextWidth(width)
         return doc
@@ -698,7 +698,7 @@ def _summary_paint(snap, p):
 
     text(QRectF(X, H - 34, W * 0.7, 20),
          "Full details, run lists and clickable links are in the full report (PDF).", 12, MUTED)
-    text(QRectF(W * 0.5, H - 34, W * 0.5 - X, 20), "Test Tracker", 12, MUTED, flags=right)
+    text(QRectF(W * 0.5, H - 34, W * 0.5 - X, 20), "Quest Log", 12, MUTED, flags=right)
 
 
 def _summary_image(snap):

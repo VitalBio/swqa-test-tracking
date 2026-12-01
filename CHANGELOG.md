@@ -1,5 +1,8 @@
 # What's new
 
+## 2.8.0
+- **Test Tracker is now Quest Log.** Same app, new name. Updating replaces *Test Tracker* in Applications with *Quest Log*: find it with **⌘ Space** → `Quest Log`. If you kept Test Tracker in your Dock, drag Quest Log there instead. Your settings, sheets and JIRA sign-in carry over, and nothing in the sheet changes.
+
 ## 2.7.0
 - **Updates come to you.** When a new version is published, Test Tracker downloads it in the background and then asks: *Update now* or *Ask me later*. The pop-up shows what's new in it. *Update now* restarts the app in a few seconds, at the same size and on the same tab, and shows the release notes. *Ask me later* asks again in a few hours. The pop-up waits while you're editing a card or have another window open, so it never interrupts. You can turn it off under Settings → *Versions…*. The *⬆ Update* button in the bottom bar still works too.
 

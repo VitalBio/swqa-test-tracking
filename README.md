@@ -1,4 +1,6 @@
-# Test Tracker
+# Quest Log
+
+*Called Test Tracker before 2.8. The sheet tabs it uses (Test Tracker Settings, Test Tracker Feature Testing) and its settings folder keep their old names.*
 
 **[⬇ Install](#install)** · [Step-by-step guide](INSTALL.md) · [Latest release](https://github.com/VitalBio/swqa-test-tracking/releases/latest)
 
@@ -256,7 +258,7 @@ See **[INSTALL.md](INSTALL.md)** for step-by-step instructions to share with cow
 
 ### Building it yourself
 
-`./scripts/build_mac.sh --install` builds `Test Tracker.app` from source and copies it to
+`./scripts/build_mac.sh --install` builds `Quest Log.app` from source and copies it to
 `/Applications`. Drop `--install` to only build into `dist/`.
 
 To publish a new version for everyone, bump `APP_VERSION` in `src/app_info.py`,
@@ -284,7 +286,7 @@ curl -fsSL https://raw.githubusercontent.com/VitalBio/swqa-test-tracking/main/in
 ```
 
 **Windows:** run `scripts\build_windows.bat` on a Windows PC with Python 3. The app ends up in
-`dist\Test Tracker\Test Tracker.exe`.
+`dist\Quest Log\Quest Log.exe`.
 
 **Run from source (for development):**
 
@@ -297,7 +299,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 The app signs in to Google with a *service account*: a robot Google account that you share
 the sheet with. It uses the same kind of key as Qave Inventory. **If Qave Inventory is set
-up on this Mac, Test Tracker reuses its key automatically.**
+up on this Mac, Quest Log reuses its key automatically.**
 
 To set up a new one (about 10 minutes):
 

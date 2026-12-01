@@ -1,5 +1,5 @@
 """
-Test Tracker — a desktop dashboard for software release testing.
+Quest Log — a desktop dashboard for software release testing.
 
 It reads a shared Google Sheet (one tab per tracker: features, end-to-end runs,
 bugs…), shows a dashboard of where testing stands, and lets you edit cells,
@@ -809,7 +809,7 @@ class TrackerApp(QMainWindow):
         self.cfg["appearance"] = look
         store.save_config(self.cfg)
         if look_changed and QMessageBox.question(
-                self, "Appearance", "Restart Test Tracker now to switch its look?",
+                self, "Appearance", "Restart Quest Log now to switch its look?",
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) == QMessageBox.Yes:
             self._restart()
             return
@@ -1444,14 +1444,14 @@ class TrackerApp(QMainWindow):
         if self._staged:                               # already downloaded: just restart
             tag = self._staged[0]
             if QMessageBox.question(
-                    self, "Update Test Tracker",
+                    self, "Update Quest Log",
                     f"Restart now to update to {tag}?\n\nIt takes a few seconds and reopens where you "
                     "were. Otherwise it updates by itself when you're not using it, or when you quit.",
                     QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) == QMessageBox.Yes:
                 self._apply_staged(relaunch=True)
             return
         reply = QMessageBox.question(
-            self, "Update Test Tracker",
+            self, "Update Quest Log",
             f"Install {self.latest} now?\n\nThe app will close, update, and reopen by itself "
             "in about a minute. Nothing in the sheet is affected.",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)

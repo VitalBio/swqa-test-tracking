@@ -1,5 +1,5 @@
 """
-Data layer for Test Tracker.
+Data layer for Quest Log.
 
 The Google Sheet is the database. Every visible tab is read as a table:
   • If the tab uses a Google Sheets *Table* (Format → Convert to table), its
@@ -19,7 +19,7 @@ people (or typed straight into the sheet) are never silently overwritten.
 import hashlib, hmac, json, os, re, secrets, shutil, sys
 from datetime import date, datetime
 
-APP_NAME = "TestTracker"
+APP_NAME = "TestTracker"              # the settings folder keeps its old name (app renamed Quest Log in 2.8)
 
 # ── files & config ────────────────────────────────────────────────────────────
 

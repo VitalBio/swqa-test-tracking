@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build "Test Tracker.app" into dist/.  Pass --install to also copy it to /Applications.
+# Build "Quest Log.app" into dist/.  Pass --install to also copy it to /Applications.
 set -euo pipefail
 cd "$(dirname "$0")/.."                 # the repo root
 
@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."                 # the repo root
 
 .venv/bin/pyinstaller --noconfirm --clean --log-level WARN \
     --windowed \
-    --name "Test Tracker" \
+    --name "Quest Log" \
     --icon "$PWD/assets/icon.icns" \
     --osx-bundle-identifier com.vitalbio.test-tracker \
     --add-data "$PWD/CHANGELOG.md:." \
@@ -19,17 +19,17 @@ cd "$(dirname "$0")/.."                 # the repo root
 # Stamp the version from src/app_info.py into the app (shown in Finder → Get Info),
 # then re-sign, since editing Info.plist invalidates the signature.
 VERSION="$(sed -n 's/^APP_VERSION *= *"\([^"]*\)".*/\1/p' src/app_info.py)"
-PLIST="dist/Test Tracker.app/Contents/Info.plist"
+PLIST="dist/Quest Log.app/Contents/Info.plist"
 for key in CFBundleShortVersionString CFBundleVersion; do
     /usr/libexec/PlistBuddy -c "Set :$key $VERSION" "$PLIST" 2>/dev/null ||
         /usr/libexec/PlistBuddy -c "Add :$key string $VERSION" "$PLIST"
 done
-codesign --force --deep --sign - "dist/Test Tracker.app" 2>/dev/null
+codesign --force --deep --sign - "dist/Quest Log.app" 2>/dev/null
 
-echo "✓ Built dist/Test Tracker.app (version $VERSION)"
+echo "✓ Built dist/Quest Log.app (version $VERSION)"
 
 if [ "${1:-}" = "--install" ]; then
-    rm -rf "/Applications/Test Tracker.app"
-    cp -R "dist/Test Tracker.app" /Applications/
+    rm -rf "/Applications/Test Tracker.app" "/Applications/Quest Log.app"    # Test Tracker = its name before 2.8
+    cp -R "dist/Quest Log.app" /Applications/
     echo "✓ Installed to /Applications — open it from Launchpad or Spotlight"
 fi
