@@ -1,5 +1,5 @@
 """
-The app's look (The Armoury's style, light or dark — ⚙ Settings → Appearance), applied at startup.
+The app's look (The Armoury's layout in Quest Log's red, light or dark — ⚙ Settings → Appearance), applied at startup.
 
 The app's styles are written with its original warm-grey colours. Every style sheet and
 rich-text label goes through restyle(), which swaps each of those for Apple's — system
@@ -13,29 +13,32 @@ own design.
 import re, subprocess, sys
 
 # ── colours ───────────────────────────────────────────────────────────────────
-# The Armoury's look (since 2.9): warm off-white window, white cards, deep green accent, and a
-# dark-green sidebar (ui/sidebar.py). The styles are written with the app's original colours;
-# these maps swap the accent teal for The Armoury's greens and warm the neutrals a little.
+# Quest Log's look (since 2.9): The Armoury's layout — warm off-white window, white cards, a dark
+# sidebar (ui/sidebar.py) — in Quest Log's own colour: a soft red, #EB6E79. The styles are written
+# with the app's original colours; these maps swap its teal accent for the reds. Status colours
+# (green done, red errors…) keep their meaning and aren't touched.
+ACCENT, ACCENT_HOVER, ACCENT_PRESS, ACCENT_TEXT = "#EB6E79", "#DE5C68", "#C94A57", "#C64B58"
+ACCENT_SOFT, ACCENT_OFF = "#FCE9EB", "#F5B9BF"
 # original → light, text colours (after "color:")
-LIGHT_TEXT = {"#0F6E56": "#1F6B4F", "#1D9E75": "#1F6B4F", "#0B7A0B": "#2E7D4F", "#3B6D11": "#2E7D4F",
+LIGHT_TEXT = {"#0F6E56": ACCENT_TEXT, "#1D9E75": ACCENT_TEXT,
               "#666663": "#5F5E5A", "#888885": "#8A8984"}
 # original → light, backgrounds and borders
 LIGHT_FILL = {"#F5F5F2": "#F4F3EF", "#E6E4E0": "#E7E5E0", "#CCCCC8": "#DAD8D2", "#E0DDD8": "#E7E5E0",
-              "#E1F5EE": "#E3F1EA", "#8CCDB8": "#9DBFAF", "#1D9E75": "#1F6B4F", "#17896A": "#18573F",
-              "#0F6E56": "#18573F", "#E3F4E1": "#E3F1EA"}
-# original → dark (neutral greys, with The Armoury's green as the accent)
+              "#E1F5EE": ACCENT_SOFT, "#8CCDB8": ACCENT_OFF, "#1D9E75": ACCENT, "#17896A": ACCENT_HOVER,
+              "#0F6E56": ACCENT_PRESS}
+# original → dark (neutral greys, the same red accent a touch brighter)
 DARK_TEXT = {"#1A1A18": "#F5F5F7", "#52514E": "#D1D1D6", "#666663": "#AEAEB2", "#888885": "#98989D",
              "#8A8984": "#98989D", "#999996": "#8E8E93", "#AAAAA6": "#636366", "#444441": "#E5E5EA",
-             "#0F6E56": "#5BD08F", "#2F5E9E": "#409CFF", "#993556": "#FF6482", "#0B7A0B": "#30D158",
+             "#0F6E56": "#FF8E98", "#2F5E9E": "#409CFF", "#993556": "#FF6482", "#0B7A0B": "#30D158",
              "#A32D2D": "#FF6961", "#854F0B": "#FFB340", "#3B6D11": "#30D158", "#B26B00": "#FFB340",
-             "#1D9E75": "#5BD08F", "#FFFFFF": "#FFFFFF"}
+             "#1D9E75": "#FF8E98", "#FFFFFF": "#FFFFFF"}
 DARK_FILL = {"#FFFFFF": "#1C1C1E", "#F5F5F2": "#111113", "#FAFAF8": "#232325", "#EEECEA": "#2C2C2E",
              "#E0DDD8": "#38383A", "#E6E4E0": "#2C2C2E", "#CCCCC8": "#48484A", "#F0EEE9": "#2C2C2E",
              "#F0EFEB": "#232325", "#F1EFE8": "#2C2C2E", "#F3F2EF": "#2C2C2E", "#ECEAE6": "#38383A",
-             "#F7F7F5": "#232325", "#E1F5EE": "#173A2B", "#FFF6E5": "#3A2A12", "#F3D9A4": "#6B4A14",
+             "#F7F7F5": "#232325", "#E1F5EE": "#3A1D22", "#FFF6E5": "#3A2A12", "#F3D9A4": "#6B4A14",
              "#FCEFF4": "#3A1F2A", "#F4C0D1": "#6B2A40", "#E3F4E1": "#173A22", "#E8F1FC": "#0A2A4D",
-             "#B4B2A9": "#636366", "#BDBBB6": "#545456", "#8CCDB8": "#24533F", "#F4F3EF": "#232325",
-             "#1D9E75": "#2E8B62", "#17896A": "#35A070", "#0F6E56": "#2E8B62"}
+             "#B4B2A9": "#636366", "#BDBBB6": "#545456", "#8CCDB8": "#5A2A31", "#F4F3EF": "#232325",
+             "#1D9E75": "#D95C68", "#17896A": "#E46F7A", "#0F6E56": "#C94A57"}
 _HEX = re.compile(r"((?<![-\w])color\s*:\s*)(#[0-9A-Fa-f]{6})|(#[0-9A-Fa-f]{6})")
 
 DARK = False
@@ -103,17 +106,17 @@ def palette():
         roles = [(QPalette.Window, "#111113"), (QPalette.WindowText, "#F5F5F7"), (QPalette.Base, "#1C1C1E"),
                  (QPalette.AlternateBase, "#232325"), (QPalette.Text, "#F5F5F7"), (QPalette.Button, "#2C2C2E"),
                  (QPalette.ButtonText, "#F5F5F7"), (QPalette.ToolTipBase, "#2C2C2E"),
-                 (QPalette.ToolTipText, "#F5F5F7"), (QPalette.Highlight, "#2E8B62"),
+                 (QPalette.ToolTipText, "#F5F5F7"), (QPalette.Highlight, "#D95C68"),
                  (QPalette.HighlightedText, "#FFFFFF"), (QPalette.PlaceholderText, "#8E8E93"),
-                 (QPalette.Link, "#5BD08F"), (QPalette.BrightText, "#FFFFFF")]
+                 (QPalette.Link, "#FF8E98"), (QPalette.BrightText, "#FFFFFF")]
         off = "#636366"
     else:
         roles = [(QPalette.Window, "#F4F3EF"), (QPalette.WindowText, "#1A1A18"), (QPalette.Base, "#FFFFFF"),
                  (QPalette.AlternateBase, "#FAFAF8"), (QPalette.Text, "#1A1A18"), (QPalette.Button, "#FFFFFF"),
                  (QPalette.ButtonText, "#1A1A18"), (QPalette.ToolTipBase, "#FFFFFF"),
-                 (QPalette.ToolTipText, "#1A1A18"), (QPalette.Highlight, "#1F6B4F"),
+                 (QPalette.ToolTipText, "#1A1A18"), (QPalette.Highlight, "#EB6E79"),
                  (QPalette.HighlightedText, "#FFFFFF"), (QPalette.PlaceholderText, "#8E8E93"),
-                 (QPalette.Link, "#1F6B4F"), (QPalette.BrightText, "#FFFFFF")]
+                 (QPalette.Link, "#C64B58"), (QPalette.BrightText, "#FFFFFF")]
         off = "#AEAEB2"
     for role, color in roles:
         pal.setColor(role, QColor(color))
