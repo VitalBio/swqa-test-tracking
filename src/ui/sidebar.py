@@ -1,5 +1,5 @@
 """
-The left sidebar and the page header, in The Armoury's style: a dark (wine-red) sidebar with the
+The left sidebar and the page header, in The Armoury's style: a dark (aubergine) sidebar with the
 app's name, the release sheet you're looking at, one button per page (the app's own pages,
 then the sheet's tabs), Settings, the Google Sheets and JIRA status, and the version.
 The main window's QTabWidget still holds the pages (its tab bar is hidden); the sidebar
@@ -17,10 +17,11 @@ from app_info import APP_CHANNEL, APP_TITLE, APP_VERSION
 from ui import theme as ui_theme
 
 # sidebar colours (not in the theme's colour map, so they stay as they are in light and dark)
-SIDEBAR, SIDEBAR_DARK = "#3A1C22", "#241115"            # deep wine, under the #EB6E79 accent
-SIDE_HOVER, SIDE_ACTIVE, SIDE_CARD = "#4B272E", "#5E323A", "#47252C"
-SIDE_TEXT, SIDE_MUTED, SIDE_WHITE = "#F0DADD", "#BE959B", "#FFFFFE"     # #FFFFFE: white that's never remapped
-DOT = {"good": "#5BD08F", "warn": "#E6A93B", "bad": "#FF7B6E", "off": "#BE959B"}
+SIDEBAR, SIDEBAR_DARK = "#2B2140", "#1C1529"            # deep aubergine, under the plum accent
+SIDE_HOVER, SIDE_ACTIVE, SIDE_CARD = "#382B53", "#46366A", "#352947"
+SIDE_TEXT, SIDE_MUTED, SIDE_WHITE = "#E6DEF5", "#A595C4", "#FFFFFE"     # #FFFFFE: white that's never remapped
+SIDE_AVATAR = "#5A4785"
+DOT = {"good": "#5BD08F", "warn": "#E6A93B", "bad": "#FF7B6E", "off": "#A595C4"}
 
 
 def _asset(name):
@@ -193,7 +194,7 @@ class Sidebar(QFrame):
         avatar = QLabel(_initials(user)[:1])
         avatar.setFixedSize(34, 34)
         avatar.setAlignment(Qt.AlignCenter)
-        avatar.setStyleSheet(f"background:#6B3A43; color:{SIDE_WHITE}; border-radius:17px; font-weight:700;")
+        avatar.setStyleSheet(f"background:{SIDE_AVATAR}; color:{SIDE_WHITE}; border-radius:17px; font-weight:700;")
         me.addWidget(avatar)
         who = QVBoxLayout()
         who.setSpacing(0)
