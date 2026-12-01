@@ -98,8 +98,9 @@ def _fetch_releases():
     for rel in r.json():
         if rel.get("draft") or not _version_tuple(rel.get("tag_name")):
             continue
-        zip_url = next((a["browser_download_url"] for a in rel.get("assets", [])
-                        if a["name"].endswith("-mac.zip")), None)
+        zips = sorted((a for a in rel.get("assets", []) if a["name"].endswith("-mac.zip")),
+                      key=lambda a: a["name"] != ZIP_NAME)          # Quest-Log-mac.zip first
+        zip_url = zips[0]["browser_download_url"] if zips else None
         if zip_url:
             out.append({"tag": rel["tag_name"], "date": (rel.get("published_at") or "")[:10],
                         "testing": bool(rel.get("prerelease")), "zip": zip_url})
@@ -363,3 +364,58 @@ def tidy_after_update():
     if b and os.path.isdir(b):
         for extra in (b + ".new", b + ".old"):
             shutil.rmtree(extra, ignore_errors=True)
+
+
+# ── the rename: Test Tracker → Quest Log (2.8) ────────────────────────────────
+
+OLD_NAMES = ("Test Tracker.app",)
+APP_DIRS = ("/Applications", os.path.expanduser("~/Applications"))
+
+
+def adopt_new_name():
+    """Run at start, before the window opens. A copy still named Test Tracker.app (updated in
+    place, e.g. by 2.7.0's update pop-up) renames itself to Quest Log.app and reopens under that
+    name. Renaming keeps it the same app on disk, so a Dock icon follows it. Returns True when
+    this run should quit straight away because the renamed copy is about to open."""
+    import shutil, subprocess
+    b = app_bundle()
+    new = f"{APP_TITLE}.app"
+    if not b or os.path.basename(b) == new or not os.access(os.path.dirname(b), os.W_OK):
+        return False
+    target = os.path.join(os.path.dirname(b), new)
+    if os.path.exists(target):
+        v = bundle_version(target)
+        if v and v > _version_tuple(APP_VERSION):
+            return False                             # a newer Quest Log is already there: leave it
+        shutil.rmtree(target, ignore_errors=True)
+    try:
+        os.rename(b, target)
+    except OSError:
+        return False
+    from shlex import quote
+    subprocess.Popen(["/bin/bash", "-c", f"for i in $(seq 1 60); do kill -0 {os.getpid()} 2>/dev/null "
+                      f"|| break; sleep 0.25; done; open {quote(target)}"],
+                     start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return True
+
+
+def remove_old_copies():
+    """Delete Test Tracker.app from Applications (yours or the Mac's) when it's an older version
+    than this one, so there's only Quest Log. Run at start; quietly skips what it can't delete."""
+    import shutil
+    mine = _version_tuple(APP_VERSION)
+    here = app_bundle()
+    if not here:
+        return []
+    gone = []
+    for d in APP_DIRS:
+        for name in OLD_NAMES:
+            p = os.path.join(d, name)
+            if p == here or not os.path.isdir(p):
+                continue
+            v = bundle_version(p)
+            if v is None or v <= mine:
+                shutil.rmtree(p, ignore_errors=True)
+                if not os.path.exists(p):
+                    gone.append(p)
+    return gone

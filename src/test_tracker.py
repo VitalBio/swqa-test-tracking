@@ -1770,6 +1770,9 @@ if __name__ == "__main__":
     ui_theme.install(dark_mode, modules=[sys.modules[__name__], blocks]
                      + [m for n, m in list(sys.modules.items()) if n.startswith("ui.")])
     app.setPalette(ui_theme.palette())
+    if ota.adopt_new_name():          # was Test Tracker.app: renamed to Quest Log.app, which reopens now
+        sys.exit(0)
+    ota.remove_old_copies()           # and no older Test Tracker left in Applications
     window = TrackerApp()
     window.show()
     sys.exit(app.exec_())

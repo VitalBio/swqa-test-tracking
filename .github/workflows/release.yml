@@ -39,7 +39,12 @@ jobs:
         run: ./scripts/build_mac.sh
 
       - name: Zip app
-        run: cd dist && ditto -c -k --keepParent "Quest Log.app" Quest-Log-mac.zip
+        run: |
+          cd dist && ditto -c -k --keepParent "Quest Log.app" Quest-Log-mac.zip
+          # the same app under its old name and zip name, which 2.7.0's update pop-up downloads;
+          # it renames itself to Quest Log.app when it starts
+          mkdir legacy && cp -R "Quest Log.app" "legacy/Test Tracker.app"
+          cd legacy && ditto -c -k --keepParent "Test Tracker.app" ../Test-Tracker-mac.zip
 
       - uses: actions/upload-artifact@v4
         with:
@@ -59,7 +64,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: Quest Log ${{ github.ref_name }}${{ steps.channel.outputs.testing == 'true' && ' (testing)' || '' }}
-          files: dist/Quest-Log-mac.zip
+          files: |
+            dist/Quest-Log-mac.zip
+            dist/Test-Tracker-mac.zip
           # testing builds are pre-releases: the install line and stable copies' ⬆ Update skip them
           prerelease: ${{ steps.channel.outputs.testing == 'true' }}
           make_latest: ${{ steps.channel.outputs.testing != 'true' }}
