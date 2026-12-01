@@ -6,7 +6,7 @@ from PyQt5.QtGui import QGuiApplication, QImage, QPainter, QColor, QPen, QPainte
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
 
-# (background, the slice still to go): plum, like the app's theme (the Dock icon was blue before 2.9)
+# (background, the slice still to go): plum, like the app's theme (the Dock icon was blue before 3.0)
 DOCK = LOGO = ("#7B5CC4", "#C9BAF0")
 
 def draw(size, colors=DOCK):

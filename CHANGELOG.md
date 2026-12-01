@@ -1,5 +1,11 @@
 # What's new
 
+## 3.0.0
+- **A new look.** Quest Log now has a plum sidebar on the left instead of tabs along the top: your release sheet at the top (click it to switch sheets or add one), then Dashboard, Feature Testing and Change Log, then every tab of the sheet under *Sheet tabs*. Right-click a page in the sidebar to hide it, or to bring back a hidden one. Settings, *Open in Google Sheets* and *What's new* are under *Workspace*. The Google Sheets and JIRA status and the update button sit at the bottom of the sidebar.
+- Each page has a big title with when it last synced and today's date, and **Sync** and **Export snapshot** on the right.
+- New colours throughout: plum buttons, links and highlights on a warm off-white background, in light and dark. Status colours (green done, red errors, amber in progress) are unchanged.
+- The app icon is plum too.
+
 ## 2.8.0
 - **Test Tracker is now Quest Log.** Same app, new name. Updating replaces *Test Tracker* in Applications with *Quest Log*: find it with **⌘ Space** → `Quest Log`. If you kept Test Tracker in your Dock, drag Quest Log there instead. The old Test Tracker app is removed by itself when you update, so there is only Quest Log. Your settings, sheets and JIRA sign-in carry over, and nothing in the sheet changes.
 

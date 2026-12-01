@@ -13,7 +13,7 @@ own design.
 import re, subprocess, sys
 
 # ── colours ───────────────────────────────────────────────────────────────────
-# Quest Log's look (since 2.9): The Armoury's layout — warm off-white window, white cards, a dark
+# Quest Log's look (since 3.0): The Armoury's layout — warm off-white window, white cards, a dark
 # sidebar (ui/sidebar.py) — in Quest Log's own colour: plum, #7B5CC4. The styles are written
 # with the app's original colours; these maps swap its teal accent for plum. Status colours
 # (green done, red errors…) keep their meaning and aren't touched.
