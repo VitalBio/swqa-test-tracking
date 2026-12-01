@@ -27,13 +27,9 @@ class FeatureTestingPage(QWidget):
         super().__init__()
         self.win = win
         root = QVBoxLayout(self)
-        root.setContentsMargins(0, 10, 0, 0)
+        root.setContentsMargins(0, 0, 0, 0)          # the window's header names the page
         root.setSpacing(4)
         top = QHBoxLayout()
-        title = QLabel("Feature Testing")
-        title.setStyleSheet("font-size:20px; font-weight:bold;")
-        top.addWidget(title)
-        top.addSpacing(10)
         self.info = _small_label("", MUTED)
         top.addWidget(self.info, 1, Qt.AlignBottom)
         self.product = QComboBox()

@@ -21,8 +21,8 @@ SURFACE = "#FFFFFF"
 INK, INK2, MUTED, GRID = "#1D1D1F", "#424245", "#8E8E93", "#E8E8ED"
 HOVER, TRACK = "#F2F2F7", "#E5E5EA"           # hovered legend row; the empty part of a mini bar
 
-_LIGHT = dict(SURFACE="#FFFFFF", INK="#1D1D1F", INK2="#424245", MUTED="#8E8E93", GRID="#E8E8ED",
-              HOVER="#F2F2F7", TRACK="#E5E5EA")
+_LIGHT = dict(SURFACE="#FFFFFF", INK="#1A1A18", INK2="#52514E", MUTED="#8A8984", GRID="#EAE8E3",
+              HOVER="#F4F3EF", TRACK="#E7E5E0")
 _DARK = dict(SURFACE="#1C1C1E", INK="#F5F5F7", INK2="#D1D1D6", MUTED="#8E8E93", GRID="#38383A",
              HOVER="#2C2C2E", TRACK="#38383A")
 

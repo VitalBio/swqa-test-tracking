@@ -1,5 +1,5 @@
 """
-The app's look (Apple-style, light or dark — ⚙ Settings → Appearance), applied at startup.
+The app's look (The Armoury's style, light or dark — ⚙ Settings → Appearance), applied at startup.
 
 The app's styles are written with its original warm-grey colours. Every style sheet and
 rich-text label goes through restyle(), which swaps each of those for Apple's — system
@@ -13,31 +13,29 @@ own design.
 import re, subprocess, sys
 
 # ── colours ───────────────────────────────────────────────────────────────────
-# original → Apple light, text colours (after "color:")
-LIGHT_TEXT = {"#1A1A18": "#1D1D1F", "#52514E": "#424245", "#666663": "#6E6E73", "#888885": "#86868B",
-              "#8A8984": "#86868B", "#999996": "#8E8E93", "#AAAAA6": "#AEAEB2", "#444441": "#3A3A3C",
-              "#0F6E56": "#0066CC", "#2F5E9E": "#0066CC", "#0B7A0B": "#248A3D", "#A32D2D": "#D70015",
-              "#854F0B": "#B25000", "#3B6D11": "#248A3D", "#B26B00": "#B25000", "#1D9E75": "#007AFF"}
-# original → Apple light, backgrounds and borders
-LIGHT_FILL = {"#F5F5F2": "#F5F5F7", "#FAFAF8": "#FAFAFC", "#EEECEA": "#EDEDF0", "#E0DDD8": "#E5E5EA",
-              "#E6E4E0": "#E8E8ED", "#CCCCC8": "#D2D2D7", "#F0EEE9": "#F0F0F3", "#F0EFEB": "#F2F2F5",
-              "#F1EFE8": "#EEEEF2", "#F3F2EF": "#F2F2F7", "#ECEAE6": "#E8E8ED", "#F7F7F5": "#F5F5F7",
-              "#E1F5EE": "#E5F0FF", "#FFF6E5": "#FFF4E5", "#F3D9A4": "#FFD9A8", "#E3F4E1": "#E3F5E8",
-              "#E8F1FC": "#E5F0FF", "#B4B2A9": "#C7C7CC", "#BDBBB6": "#C7C7CC", "#8CCDB8": "#99C7FF",
-              "#F4F3EF": "#F5F5F7", "#1D9E75": "#007AFF", "#17896A": "#0071EB", "#0F6E56": "#0062CC"}
-# original → Apple dark
+# The Armoury's look (since 2.9): warm off-white window, white cards, deep green accent, and a
+# dark-green sidebar (ui/sidebar.py). The styles are written with the app's original colours;
+# these maps swap the accent teal for The Armoury's greens and warm the neutrals a little.
+# original → light, text colours (after "color:")
+LIGHT_TEXT = {"#0F6E56": "#1F6B4F", "#1D9E75": "#1F6B4F", "#0B7A0B": "#2E7D4F", "#3B6D11": "#2E7D4F",
+              "#666663": "#5F5E5A", "#888885": "#8A8984"}
+# original → light, backgrounds and borders
+LIGHT_FILL = {"#F5F5F2": "#F4F3EF", "#E6E4E0": "#E7E5E0", "#CCCCC8": "#DAD8D2", "#E0DDD8": "#E7E5E0",
+              "#E1F5EE": "#E3F1EA", "#8CCDB8": "#9DBFAF", "#1D9E75": "#1F6B4F", "#17896A": "#18573F",
+              "#0F6E56": "#18573F", "#E3F4E1": "#E3F1EA"}
+# original → dark (neutral greys, with The Armoury's green as the accent)
 DARK_TEXT = {"#1A1A18": "#F5F5F7", "#52514E": "#D1D1D6", "#666663": "#AEAEB2", "#888885": "#98989D",
              "#8A8984": "#98989D", "#999996": "#8E8E93", "#AAAAA6": "#636366", "#444441": "#E5E5EA",
-             "#0F6E56": "#409CFF", "#2F5E9E": "#409CFF", "#993556": "#FF6482", "#0B7A0B": "#30D158",
+             "#0F6E56": "#5BD08F", "#2F5E9E": "#409CFF", "#993556": "#FF6482", "#0B7A0B": "#30D158",
              "#A32D2D": "#FF6961", "#854F0B": "#FFB340", "#3B6D11": "#30D158", "#B26B00": "#FFB340",
-             "#1D9E75": "#0A84FF", "#FFFFFF": "#FFFFFF"}
+             "#1D9E75": "#5BD08F", "#FFFFFF": "#FFFFFF"}
 DARK_FILL = {"#FFFFFF": "#1C1C1E", "#F5F5F2": "#111113", "#FAFAF8": "#232325", "#EEECEA": "#2C2C2E",
              "#E0DDD8": "#38383A", "#E6E4E0": "#2C2C2E", "#CCCCC8": "#48484A", "#F0EEE9": "#2C2C2E",
              "#F0EFEB": "#232325", "#F1EFE8": "#2C2C2E", "#F3F2EF": "#2C2C2E", "#ECEAE6": "#38383A",
-             "#F7F7F5": "#232325", "#E1F5EE": "#0A2A4D", "#FFF6E5": "#3A2A12", "#F3D9A4": "#6B4A14",
+             "#F7F7F5": "#232325", "#E1F5EE": "#173A2B", "#FFF6E5": "#3A2A12", "#F3D9A4": "#6B4A14",
              "#FCEFF4": "#3A1F2A", "#F4C0D1": "#6B2A40", "#E3F4E1": "#173A22", "#E8F1FC": "#0A2A4D",
-             "#B4B2A9": "#636366", "#BDBBB6": "#545456", "#8CCDB8": "#1F4E80", "#F4F3EF": "#232325",
-             "#1D9E75": "#0A84FF", "#17896A": "#409CFF", "#0F6E56": "#0A84FF"}
+             "#B4B2A9": "#636366", "#BDBBB6": "#545456", "#8CCDB8": "#24533F", "#F4F3EF": "#232325",
+             "#1D9E75": "#2E8B62", "#17896A": "#35A070", "#0F6E56": "#2E8B62"}
 _HEX = re.compile(r"((?<![-\w])color\s*:\s*)(#[0-9A-Fa-f]{6})|(#[0-9A-Fa-f]{6})")
 
 DARK = False
@@ -105,17 +103,17 @@ def palette():
         roles = [(QPalette.Window, "#111113"), (QPalette.WindowText, "#F5F5F7"), (QPalette.Base, "#1C1C1E"),
                  (QPalette.AlternateBase, "#232325"), (QPalette.Text, "#F5F5F7"), (QPalette.Button, "#2C2C2E"),
                  (QPalette.ButtonText, "#F5F5F7"), (QPalette.ToolTipBase, "#2C2C2E"),
-                 (QPalette.ToolTipText, "#F5F5F7"), (QPalette.Highlight, "#0A84FF"),
+                 (QPalette.ToolTipText, "#F5F5F7"), (QPalette.Highlight, "#2E8B62"),
                  (QPalette.HighlightedText, "#FFFFFF"), (QPalette.PlaceholderText, "#8E8E93"),
-                 (QPalette.Link, "#409CFF"), (QPalette.BrightText, "#FFFFFF")]
+                 (QPalette.Link, "#5BD08F"), (QPalette.BrightText, "#FFFFFF")]
         off = "#636366"
     else:
-        roles = [(QPalette.Window, "#F5F5F7"), (QPalette.WindowText, "#1D1D1F"), (QPalette.Base, "#FFFFFF"),
-                 (QPalette.AlternateBase, "#FAFAFC"), (QPalette.Text, "#1D1D1F"), (QPalette.Button, "#FFFFFF"),
-                 (QPalette.ButtonText, "#1D1D1F"), (QPalette.ToolTipBase, "#FFFFFF"),
-                 (QPalette.ToolTipText, "#1D1D1F"), (QPalette.Highlight, "#007AFF"),
+        roles = [(QPalette.Window, "#F4F3EF"), (QPalette.WindowText, "#1A1A18"), (QPalette.Base, "#FFFFFF"),
+                 (QPalette.AlternateBase, "#FAFAF8"), (QPalette.Text, "#1A1A18"), (QPalette.Button, "#FFFFFF"),
+                 (QPalette.ButtonText, "#1A1A18"), (QPalette.ToolTipBase, "#FFFFFF"),
+                 (QPalette.ToolTipText, "#1A1A18"), (QPalette.Highlight, "#1F6B4F"),
                  (QPalette.HighlightedText, "#FFFFFF"), (QPalette.PlaceholderText, "#8E8E93"),
-                 (QPalette.Link, "#0066CC"), (QPalette.BrightText, "#FFFFFF")]
+                 (QPalette.Link, "#1F6B4F"), (QPalette.BrightText, "#FFFFFF")]
         off = "#AEAEB2"
     for role, color in roles:
         pal.setColor(role, QColor(color))

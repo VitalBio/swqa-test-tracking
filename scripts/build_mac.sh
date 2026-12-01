@@ -13,6 +13,7 @@ cd "$(dirname "$0")/.."                 # the repo root
     --icon "$PWD/assets/icon.icns" \
     --osx-bundle-identifier com.vitalbio.test-tracker \
     --add-data "$PWD/CHANGELOG.md:." \
+    --add-data "$PWD/assets/icon.png:assets" \
     --specpath build \
     src/test_tracker.py
 

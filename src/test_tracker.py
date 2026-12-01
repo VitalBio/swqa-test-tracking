@@ -60,6 +60,7 @@ from ui.export_dialog import ExportDialog
 from ui.dashboard_page import Dashboard, ViewBar, ViewSettingsDialog
 from ui.change_log_page import ChangeLogPage
 from ui.feature_testing_page import FeatureTestingPage
+from ui.sidebar import PageHeader, Sidebar, page_title
 
 
 STYLESHEET = """
@@ -111,7 +112,7 @@ STYLESHEET = """
         background: #1D9E75; color: #FFFFFF; border: none; font-weight: 600;
         padding: 3px 12px; font-size: 11px; border-radius: 10px;
     }
-    QPushButton#link { border: none; background: transparent; color: #2F5E9E; padding: 2px 4px; }
+    QPushButton#link { border: none; background: transparent; color: #0F6E56; padding: 2px 4px; }
     QPushButton#link:hover { color: #0F6E56; }
     QPushButton#link:pressed { color: #17896A; }
     QFrame#card { background: #FFFFFF; border: 1px solid #E6E4E0; border-radius: 14px; }
@@ -199,41 +200,48 @@ class TrackerApp(QMainWindow):
         central = QWidget()
         central.setObjectName("central")
         self.setCentralWidget(central)
-        root = QVBoxLayout(central)
-        root.setContentsMargins(20, 14, 20, 10)
-        root.setSpacing(6)
+        outer = QHBoxLayout(central)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
 
-        top = QHBoxLayout()
-        top.setSpacing(8)
-        top.addWidget(_small_label("Release"))
         self.release = QComboBox()
-        self.release.setMinimumWidth(260)
-        self.release.setMaximumWidth(420)
-        self.release.setMinimumHeight(32)
         self.release.activated.connect(self._on_release_picked)
-        top.addWidget(self.release)
-        top.addStretch(1)
-        self.export_btn = QPushButton("⬇ Export snapshot")
+        self.sidebar = Sidebar(self.release)
+        self.sidebar.navigate.connect(lambda page: self.tabs.setCurrentWidget(page))
+        self.sidebar.page_menu.connect(self._page_menu)
+        self.sidebar.settings.connect(lambda: self._open_settings())
+        self.sidebar.open_sheet.connect(self._open_sheet)
+        self.sidebar.check_updates.connect(lambda: self._check_for_update(manual=True))
+        self.sidebar.whats_new.connect(lambda: self.show_whats_new())
+        outer.addWidget(self.sidebar)
+
+        content = QWidget()
+        content.setObjectName("central")
+        outer.addWidget(content, 1)
+        root = QVBoxLayout(content)
+        root.setContentsMargins(28, 22, 28, 14)
+        root.setSpacing(10)
+
+        self.export_btn = QPushButton("⬇  Export snapshot")
+        self.export_btn.setObjectName("primary")
         self.export_btn.setToolTip("Save a PNG + PDF snapshot of the charts for a date range")
         self.export_btn.clicked.connect(self._export)
-        self.open_btn = QPushButton("Open in Google Sheets ↗")
+        self.open_btn = QPushButton("Open in Google Sheets ↗")         # kept for its enabled state
         self.open_btn.clicked.connect(self._open_sheet)
-        self.sync_btn = QPushButton("↻ Sync")
+        self.open_btn.hide()
+        self.sync_btn = QPushButton("↻  Sync")
         self.sync_btn.setToolTip("Pull the latest data from the Google Sheet, and the Testing tickets "
                                  "from JIRA if you have a JIRA token (⌘R)")
         self.sync_btn.clicked.connect(lambda: self._sync(quiet=False))
-        settings_btn = QPushButton("⚙ Settings")
-        settings_btn.clicked.connect(lambda: self._open_settings())
-        for b in (self.export_btn, self.open_btn, self.sync_btn, settings_btn):
-            top.addWidget(b)
-        root.addLayout(top)
+        for btn in (self.export_btn, self.sync_btn):
+            btn.setMinimumHeight(36)
+        self.header = PageHeader([self.sync_btn, self.export_btn])
+        root.addWidget(self.header)
+        root.addSpacing(6)
 
         self.tabs = QTabWidget()
-        self.tabs.setTabBar(ui_theme.segmented_tab_bar())
         self.tabs.setDocumentMode(True)
-        self.tabs.tabBar().setDrawBase(False)       # no line under the tabs
-        self.tabs.tabBar().setContextMenuPolicy(Qt.CustomContextMenu)
-        self.tabs.tabBar().customContextMenuRequested.connect(self._tab_menu)
+        self.tabs.tabBar().hide()                   # the sidebar picks the page
         self._peek = None                           # a hidden tab opened for now (e.g. from "Open table")
         self.dashboard = Dashboard(self)
         self.date_bar = DateBar(self)
@@ -263,37 +271,17 @@ class TrackerApp(QMainWindow):
         self.dashboard.setWidget(self.empty)
         root.addWidget(self.tabs, 1)
 
-        status_row = QHBoxLayout()
-        self.status_lbl = _small_label("Ready.", MUTED)
-        self.conn_lbl = _small_label("")
-        self.jira_lbl = _small_label("")
+        self.status_lbl = self.header.status        # what the app is doing, after the sync line
+        self.conn_lbl = self.sidebar.conn_title
+        self.jira_lbl = self.sidebar.jira
         self.jira_lbl.mousePressEvent = lambda e: (self.sync_testing(force=True)
                                                    if changelog.has_credentials() else None)
-        self.update_btn = QPushButton()
-        self.update_btn.setObjectName("update")
-        self.update_btn.hide()
+        self.update_btn = self.sidebar.update_btn
         self.update_btn.clicked.connect(self._install_update)
-        status_row.addWidget(self.status_lbl, 1)
-        status_row.addWidget(self.update_btn)
-        status_row.addSpacing(10)
-        status_row.addWidget(self.conn_lbl)
-        status_row.addSpacing(10)
-        status_row.addWidget(self.jira_lbl)
-        version_btn = QPushButton(f"v{APP_VERSION}" + (" testing" if APP_CHANNEL == "testing" else ""))
-        version_btn.setObjectName("link")
-        version_btn.setStyleSheet(f"color:{MUTED}; font-size:11px; margin-left:6px;")
-        version_btn.setCursor(Qt.PointingHandCursor)
-        version_btn.setToolTip("Check for updates")
-        version_btn.clicked.connect(lambda: self._check_for_update(manual=True))
-        news_btn = QPushButton("What's new")
-        news_btn.setObjectName("link")
-        news_btn.setStyleSheet(f"color:{MUTED}; font-size:11px; margin-left:4px;")
-        news_btn.setCursor(Qt.PointingHandCursor)
-        news_btn.setToolTip("What changed in each version")
-        news_btn.clicked.connect(lambda: self.show_whats_new())
-        status_row.addWidget(news_btn)
-        status_row.addWidget(version_btn)
-        root.addLayout(status_row)
+        self.tabs.currentChanged.connect(self._page_changed)
+        self.clock = QTimer(self)                      # keeps "Synced 2 min ago" current
+        self.clock.timeout.connect(self._show_sync_line)
+        self.clock.start(30_000)
 
         QShortcut(QKeySequence("Ctrl+R"), self, lambda: self._sync(quiet=False))
         self._fill_releases()
@@ -324,20 +312,60 @@ class TrackerApp(QMainWindow):
     # ── helpers ───────────────────────────────────────────────────────────────
 
     def _set_status(self, msg):
-        self.status_lbl.setText(msg)
+        self.header.set_status(msg)
+
+    def _page_changed(self, _=None):
+        page = self.tabs.currentWidget()
+        i = self.tabs.indexOf(page)
+        self.header.set_title(page_title(self.tabs.tabText(i)) if i >= 0 else "")
+        self.sidebar.select(page)
+
+    def _sync_sidebar(self):
+        """The sidebar's page buttons, in the tabs' order: the app's pages, then the sheet's tabs."""
+        sheet = {id(p) for p in self.pages.values()}
+        glyphs = {id(self.changelog_page): "≡", id(self.testing_page): "◎"}
+        main, tabs = [], []
+        for i in range(self.tabs.count()):
+            page = self.tabs.widget(i)
+            label = page_title(self.tabs.tabText(i))
+            if id(page) in sheet:
+                tabs.append((page, "▤", label))
+            else:
+                main.append((page, glyphs.get(id(page), "▦"), label))
+        self.sidebar.set_pages(main, tabs, self.tabs.currentWidget())
+        title = (self.data or {}).get("title")
+        n = len(self.pages)
+        self.sidebar.set_sheet_line(f"{n} tab{'s' if n != 1 else ''} · release sheet" if title else
+                                    "No sheet yet")
+        self._page_changed()
+
+    def _show_sync_line(self):
+        state = getattr(self, "_conn_state", "none")
+        ago = ""
+        if self.last_sync:
+            mins = int((datetime.now() - self.last_sync).total_seconds() // 60)
+            ago = "just now" if mins < 1 else f"{mins} min ago" if mins < 60 else f"at {self.last_sync:%H:%M}"
+        dot, line = {"sheets": (GREEN, f"Synced {ago or 'just now'}"),
+                     "none": (MUTED, "No sheet yet"),
+                     "connecting": (AMBER, "Connecting to Google Sheets…"),
+                     "offline": (RED, "Offline — showing the last synced data")}[state]
+        self.header.set_sync(f'<span style="color:{dot};">●</span>&nbsp; {line} &nbsp;·&nbsp; '
+                             f'{datetime.now():%a, %b %-d %Y}')
+        if state == "sheets":
+            self.sidebar.set_connection("Google Sheets", f"Synced {ago or 'just now'}", "good",
+                                        getattr(self, "_conn_detail", ""))
 
     def _set_conn(self, state, detail=""):
-        text, color = {
-            "none":       ("● No sheet yet", MUTED),
-            "connecting": ("● Connecting to Google Sheets…", AMBER),
-            "sheets":     (f"● Google Sheets · synced {self.last_sync:%H:%M}" if self.last_sync
-                           else "● Google Sheets", GREEN),
-            "offline":    ("● Offline — showing last synced data", RED),
+        self._conn_state, self._conn_detail = state, detail
+        title, sub, dot = {
+            "none":       ("No sheet yet", "Add one in Settings", "off"),
+            "connecting": ("Connecting…", "Google Sheets", "warn"),
+            "sheets":     ("Google Sheets", "", "good"),
+            "offline":    ("Offline", "Showing the last synced data", "bad"),
         }[state]
         self.can_edit = state == "sheets"
-        self.conn_lbl.setText(text)
-        self.conn_lbl.setStyleSheet(f"color:{color}; font-size:11px;")
-        self.conn_lbl.setToolTip(detail)
+        self.sidebar.set_connection(title, sub, dot, detail)
+        self._show_sync_line()
         for page in self.pages.values():
             page._update_buttons()
 
@@ -360,21 +388,18 @@ class TrackerApp(QMainWindow):
             stamp = f"{when:%b %-d %H:%M}"
         stale = when is None or (datetime.now() - when).total_seconds() > 3 * feature_testing.SYNC_MINUTES * 60
         if state == "syncing":
-            text, color = "● JIRA · syncing…", AMBER
+            text, dot = "JIRA · syncing…", "warn"
         elif state == "failed":
-            text, color = "● JIRA sync failed" + (f" · last {stamp}" if stamp else ""), RED
+            text, dot = "JIRA sync failed" + (f" · last {stamp}" if stamp else ""), "bad"
         elif when is None:
-            text, color = "● JIRA · not synced yet", MUTED
+            text, dot = "JIRA · not synced yet", "off"
         else:
-            text, color = f"● JIRA · synced {stamp}", AMBER if stale else GREEN
+            text, dot = f"JIRA · synced {stamp}", "warn" if stale else "good"
         mine = changelog.has_credentials()
         tip = detail or ("Feature Testing, from JIRA's Testing tickets. " +
                          ("Synced by your app every few minutes — click to sync now." if mine
                           else "Synced by the admin's app every few minutes."))
-        self.jira_lbl.setText(text)
-        self.jira_lbl.setStyleSheet(f"color:{color}; font-size:11px;")
-        self.jira_lbl.setToolTip(tip)
-        self.jira_lbl.setCursor(Qt.PointingHandCursor if mine else Qt.ArrowCursor)
+        self.sidebar.set_jira(text, dot, tip, clickable=mine)
 
     def _fill_releases(self):
         self.release.blockSignals(True)
@@ -410,6 +435,7 @@ class TrackerApp(QMainWindow):
         else:
             self.dashboard.setWidget(QLabel())
         self._fill_releases()
+        self._sync_sidebar()
         self._connect()
 
     def set_wrap(self, on):
@@ -548,6 +574,7 @@ class TrackerApp(QMainWindow):
             self._place(data, hidden)
         finally:
             self._placing = False
+        self._sync_sidebar()
 
     def _place(self, data, hidden):
         order = list(self._builtin_tabs())
@@ -608,16 +635,14 @@ class TrackerApp(QMainWindow):
             self._peek = None
             QTimer.singleShot(0, self._place_tabs)
 
-    def _tab_menu(self, pos):
-        bar = self.tabs.tabBar()
-        i = bar.tabAt(pos)
-        page = self.tabs.widget(i) if i >= 0 else None
+    def _page_menu(self, page, gpos):
+        """Right-click on a page in the sidebar: hide it, or show a hidden one."""
         named = {p: n for n, p, _ in self._builtin_tabs()}
         named.update({p: t for t, p in self.pages.items()})
         title = named.get(page)                      # None for the Dashboard: it always stays
         menu = QMenu(self)
         if title:
-            menu.addAction(f"Hide “{title}” from the top bar", lambda: self.set_tab_hidden(title, True))
+            menu.addAction(f"Hide “{title}” from the sidebar", lambda: self.set_tab_hidden(title, True))
         known = set(named.values())
         hidden = [t for t in self.hidden_tabs() if t in known]
         sub = menu.addMenu("Hidden tabs") if hidden else None
@@ -629,7 +654,7 @@ class TrackerApp(QMainWindow):
         menu.addSeparator()
         note = menu.addAction("Only on this computer; the sheet isn't changed")
         note.setEnabled(False)
-        menu.exec_(bar.mapToGlobal(pos))
+        menu.exec_(gpos)
 
     # ── background runner ─────────────────────────────────────────────────────
 
