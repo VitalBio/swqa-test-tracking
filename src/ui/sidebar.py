@@ -300,6 +300,7 @@ class PageHeader(QWidget):
         self.sync = QLabel("")
         self.sync.setStyleSheet("color:#52514E; font-size:13px;")
         self.status = QLabel("")
+        self.status.setTextFormat(Qt.PlainText)
         self.status.setStyleSheet("color:#888885; font-size:13px;")
         sub.addWidget(self.sync)
         sub.addWidget(self.status, 1)
@@ -316,4 +317,4 @@ class PageHeader(QWidget):
         self.sync.setText(html)
 
     def set_status(self, msg):
-        self.status.setText(f"&nbsp; · &nbsp;{msg}" if msg else "")
+        self.status.setText(f"\u00a0 · \u00a0{msg}" if msg else "")      # plain text: no HTML entities

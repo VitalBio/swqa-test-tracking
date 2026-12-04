@@ -161,9 +161,9 @@ class _FlowLayout(QLayout):
     """Lays its items out left to right and wraps to the next line when the width runs
     out (like words in a paragraph), so it never needs a sideways scroll bar."""
 
-    def __init__(self, parent=None, h=14, v=2):
+    def __init__(self, parent=None, h=14, v=2, even=True):
         super().__init__(parent)
-        self._items, self._h, self._v = [], h, v
+        self._items, self._h, self._v, self._even = [], h, v, even     # even: same-width columns
 
     def addItem(self, item):
         self._items.append(item)
@@ -205,9 +205,9 @@ class _FlowLayout(QLayout):
         r = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
         x, y, line = r.x(), r.y(), 0
         # same-width columns when they fit, so ticks line up from row to row
-        col = max((it.sizeHint().width() for it in self._items), default=0)
+        col = max((it.sizeHint().width() for it in self._items), default=0) if self._even else 0
         for it in self._items:
-            w = col if col + self._h <= r.width() else it.sizeHint().width()
+            w = col if col and col + self._h <= r.width() else it.sizeHint().width()
             if x + w > r.right() + 1 and line:
                 x, y, line = r.x(), y + line + self._v, 0
             if apply:

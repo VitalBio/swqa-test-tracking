@@ -20,7 +20,7 @@ from dashboard import charts
 from data import store
 
 from ui.common import (
-    LINK, MUTED, WRAP_MAX_LINES, _breakable, _colors_for, _dot, _links_menu, _natural,
+    LINK, MUTED, WRAP_MAX_LINES, _FlowLayout, _breakable, _colors_for, _dot, _links_menu, _natural,
     _nowrap_option, _open_link, _settings, _small_label, _visible_rows)
 
 
@@ -279,7 +279,10 @@ class FilterProxy(QSortFilterProxyModel):
             return False
         for key, allowed in self.filters.items():
             col = m.column(key)
-            if not any(p.strip() in allowed for p in store.parts(col, store.value_of(m.tab, row, col))):
+            value = store.value_of(m.tab, row, col)
+            # a whole cell ("COMPLETED, RESULTS", as a chart counts it) or any of its parts
+            if value.strip() not in allowed and \
+                    not any(p.strip() in allowed for p in store.parts(col, value)):
                 return False
         if self.words:
             hay = " ".join(row["values"]).lower()
@@ -698,8 +701,10 @@ class TabPage(QWidget):
         self.search.setPlaceholderText("Search this tab…")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._on_search)
-        self.filter_row = QHBoxLayout()
-        self.filter_row.setSpacing(6)
+        # the column filters get their own row and wrap onto more lines, so their names stay readable
+        self.filter_box = QWidget()
+        self.filter_row = _FlowLayout(self.filter_box, h=6, v=6, even=False)
+        self.filter_row.setContentsMargins(0, 0, 0, 0)
         self.extra_lbl = _small_label("", LINK)
         self.clear_btn = QPushButton("✕ Clear filters")
         self.clear_btn.setObjectName("link")
@@ -716,8 +721,9 @@ class TabPage(QWidget):
         self.count_lbl = _small_label("", MUTED)
         top = QHBoxLayout()
         top.setSpacing(8)
+        self.search.setMinimumWidth(220)
+        self.search.setMaximumWidth(360)
         top.addWidget(self.search, 2)
-        top.addLayout(self.filter_row)
         top.addWidget(self.extra_lbl)
         top.addWidget(self.clear_btn)
         top.addStretch(1)
@@ -725,6 +731,7 @@ class TabPage(QWidget):
         top.addWidget(self.empty_chk)
         top.addWidget(self.count_lbl)
         root.addLayout(top)
+        root.addWidget(self.filter_box)
 
         self.view = QTableView()
         self.view.setModel(self.proxy)
@@ -879,7 +886,15 @@ class TabPage(QWidget):
         self.proxy.set_search(text)
         self._update_counts()
 
+    @property
+    def _exact(self):
+        """Columns filtered to a whole cell value by a chart click, not by their filter button."""
+        if not hasattr(self, "_exact_"):
+            self._exact_ = set()
+        return self._exact_
+
     def _on_filter(self, pos, allowed):
+        self._exact.discard(pos)                  # the button takes over again
         self.proxy.set_filter(pos, allowed)
         self._update_counts()
 
@@ -933,13 +948,17 @@ class TabPage(QWidget):
         self.view.setFocus()
 
     def show_only(self, filters):
-        """filters: {column pos: set of values} — used when a chart is clicked."""
+        """filters: {column pos: set of values} — used when a chart is clicked. A chart counts a
+        multi-select cell as a whole ("COMPLETED, RESULTS"), which isn't one of the filter
+        button's single values, so that's filtered exactly and named above the table."""
         self.clear_filters()
         for pos, values in filters.items():
-            if pos in self.filter_btns:
-                self.filter_btns[pos].select_only(values)
+            btn = self.filter_btns.get(pos)
+            if btn and all(v in btn.values for v in values):
+                btn.select_only(values)
             else:
                 self.proxy.set_filter(pos, set(values))
+                self._exact.add(pos)
         self._update_counts()
 
     def _update_counts(self):
@@ -948,7 +967,7 @@ class TabPage(QWidget):
         self.count_lbl.setText(f"Showing {shown} of {total}" if shown != total else f"{total} rows")
         extra = [self.model.column(p)["name"] + ": " +
                  ", ".join(sorted(v or store.blank_label(self.model.column(p)) for v in vals))
-                 for p, vals in self.proxy.filters.items() if p not in self.filter_btns]
+                 for p, vals in self.proxy.filters.items() if p not in self.filter_btns or p in self._exact]
         self.extra_lbl.setText("Filtered by " + "; ".join(extra) if extra else "")
         self.clear_btn.setVisible(bool(self.proxy.filters or self.proxy.words))
 
