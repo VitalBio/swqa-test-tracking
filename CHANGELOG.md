@@ -1,5 +1,8 @@
 # What's new
 
+## 3.0.2
+- **Switching release sheets works again.** The list that opens when you click your release sheet at the top of the sidebar showed up as an empty white box (its names were white on white). The sheet names now show clearly, in light and dark, with the one you're on highlighted, and the list is wide enough for whole names.
+
 ## 3.0.1
 - **Clicking a chart shows the right rows again.** Clicking a run status that combines two values, like *COMPLETED, RESULTS* (on the Run Status pie, or a bar of *Runs per software version*), opened the table with nothing in it. It now shows exactly those runs, and says *Filtered by Run Status: COMPLETED, RESULTS* above the table.
 - A table's filter buttons sit on their own row under the search box and wrap onto a second line, so their names stay readable instead of shrinking to "…".

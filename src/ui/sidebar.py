@@ -9,7 +9,7 @@ just shows and picks them.
 import getpass, os, re, sys
 
 from PyQt5.QtWidgets import (
-    QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget)
+    QComboBox, QFrame, QHBoxLayout, QLabel, QListView, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtGui import QPixmap
 
@@ -58,6 +58,9 @@ class Sidebar(QFrame):
         self.setObjectName("sidebar")
         self.setFixedWidth(248)
         bg = SIDEBAR_DARK if ui_theme.DARK else SIDEBAR
+        # the sheet picker's list: its own colours, or it takes the sidebar's white text
+        pop_bg, pop_text, pop_line = (("#2A2438", "#ECE8F4", "#3E3654") if ui_theme.DARK
+                                      else ("#FFFFFF", "#1A1A18", "#DDD8E8"))
         self.setStyleSheet(f"""
             QFrame#sidebar {{ background: {bg}; }}
             QFrame#sideCard {{ background: {SIDE_CARD}; border-radius: 10px; }}
@@ -78,8 +81,12 @@ class Sidebar(QFrame):
                 font-size: 13px; padding: 0 2px;
             }}
             QComboBox#sheet::drop-down {{ border: none; width: 14px; }}
-            QComboBox#sheet QAbstractItemView {{ background: #FFFFFF; color: #1A1A18;
-                selection-background-color: #1D9E75; selection-color: #FFFFFF; }}
+            QComboBox#sheet QAbstractItemView {{ background: {pop_bg}; color: {pop_text};
+                border: 1px solid {pop_line}; padding: 4px; outline: none; }}
+            QComboBox#sheet QAbstractItemView::item {{ color: {pop_text}; padding: 6px 10px;
+                border-radius: 6px; min-height: 18px; }}
+            QComboBox#sheet QAbstractItemView::item:selected,
+            QComboBox#sheet QAbstractItemView::item:hover {{ background: {ui_theme.ACCENT}; color: #FFFFFF; }}
             QScrollBar:vertical {{ background: transparent; width: 6px; }}
             QScrollBar::handle:vertical {{ background: {SIDE_HOVER}; border-radius: 3px; min-height: 24px; }}
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
@@ -119,6 +126,10 @@ class Sidebar(QFrame):
         ws_text.setSpacing(0)
         self.release = release_combo
         self.release.setObjectName("sheet")
+        # a plain list view draws its rows from the stylesheet; the Mac's default menu-style
+        # popup drew them with the sidebar's white text on white, so the list looked empty
+        self.release.setView(QListView())
+        self.release.view().setMinimumWidth(240)          # wide enough for whole sheet names
         self.release.setMinimumWidth(0)
         self.release.setMaximumWidth(16777215)
         self.release.setMinimumHeight(0)
