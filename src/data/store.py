@@ -253,7 +253,13 @@ def resolved_column(tab):
     return next((c for c in tab["columns"] if c not in status_columns(tab)
                  and _words(c["name"]) & {"resolved", "resolution", "fixed"}), None)
 
-FAILED = ("blocked", "cancelled", "warning")      # status classes that count as a failed run
+FAILED = ("blocked", "warning")      # status classes that count as a failed run
+# A cancelled run (Atlantis or Coder status CANCELLED) was stopped on purpose: it isn't an
+# error, so it isn't a failed run and stays out of the error analysis, even with a reason filled in.
+
+def is_cancelled(tab, row):
+    from dashboard import charts
+    return charts.classify(row_status(tab, row)) == "cancelled"
 
 
 # ── repeated issues ("Continued from Run#") ───────────────────────────────────

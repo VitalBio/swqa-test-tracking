@@ -220,7 +220,11 @@ def _plural(n, word):
 
 def _counted_rows(tab, b, ctx):
     rows = ctx.rows(tab)
-    return store.issues(tab, rows) if b.get("count") == "issues" else rows
+    if b.get("count") != "issues":
+        return rows
+    if store.is_run_tab(tab):              # issues are errors, and a cancelled run isn't one
+        rows = [r for r in rows if not store.is_cancelled(tab, r)]
+    return store.issues(tab, rows)
 
 def _split(tab, col, value):
     """The values in one cell: "HT - Camera, IA - Coils" → both; "A, B" in multi-selects → both."""

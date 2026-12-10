@@ -1,5 +1,8 @@
 # What's new
 
+## 3.0.3
+- **Cancelled runs aren't errors.** A run whose Atlantis or Coder status is *Cancelled* no longer counts as a failed run, and it stays out of the Error Analysis (reasons, subsystem at fault, components, resolved) even if a reason is filled in. Cancelled runs still show as *Cancelled* in the run status charts.
+
 ## 3.0.2
 - **Switching release sheets works again.** The list that opens when you click your release sheet at the top of the sidebar showed up as an empty white box (its names were white on white). The sheet names now show clearly, in light and dark, with the one you're on highlighted, and the list is wide enough for whole names.
 
