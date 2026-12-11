@@ -478,8 +478,14 @@ def guess_status_column(tab):
                 return c
     return None
 
+PLAN_WORDS = {"target", "projected", "planned", "plan", "due", "deadline", "estimated", "eta", "expected"}
+
 def date_column(tab):
-    return next((c for c in tab["columns"] if c["kind"] == "date"), None)
+    """The date each row happened on (e.g. a run's "Date"), which the dashboard's Dates
+    filter by. A plan ("Target Date", "Projected Date", "Due Date") isn't one: filtering a
+    list of requirements by when they're due today hid most of them."""
+    return next((c for c in tab["columns"] if c["kind"] == "date" and not _words(c["name"]) & PLAN_WORDS),
+                None)
 
 # ── what gets a filter and a chart ────────────────────────────────────────────
 # Kept strict on purpose: columns full of generated or one-off values (run names,

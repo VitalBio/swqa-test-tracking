@@ -1,5 +1,8 @@
 # What's new
 
+## 3.1.1
+- **Tiles show every status again on lists with a target date.** The dashboard's *Dates* filtered tabs like the SRS list by their *Target Date*, so *Today* only showed the rows due today (and just two of their statuses). Planned dates (*Target*, *Projected*, *Due*, *Deadline*) no longer count as the date a row happened, so those tabs show all their rows whatever the dates. A chart you set up to filter by one of those dates still does.
+
 ## 3.1.0
 - **Choose what counts as done.** Right-click a tile on the dashboard → *Choose what counts as done…* to pick the column that says how far along each row is (e.g. *Completion*) and tick the values that mean done (e.g. *Tested*). It shows how many rows that makes done as you tick. The tile's % done, the status charts and the export all follow it, for everyone (admin passcode needed). Values ticked as done turn green.
 - A tile showing a number you set up for it can go back to *% done* from the same window.
