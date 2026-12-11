@@ -1,5 +1,9 @@
 # What's new
 
+## 3.1.0
+- **Choose what counts as done.** Right-click a tile on the dashboard → *Choose what counts as done…* to pick the column that says how far along each row is (e.g. *Completion*) and tick the values that mean done (e.g. *Tested*). It shows how many rows that makes done as you tick. The tile's % done, the status charts and the export all follow it, for everyone (admin passcode needed). Values ticked as done turn green.
+- A tile showing a number you set up for it can go back to *% done* from the same window.
+
 ## 3.0.3
 - **Cancelled runs aren't errors.** A run whose Atlantis or Coder status is *Cancelled* no longer counts as a failed run, and it stays out of the Error Analysis (reasons, subsystem at fault, components, resolved) even if a reason is filled in. Cancelled runs still show as *Cancelled* in the run status charts.
 

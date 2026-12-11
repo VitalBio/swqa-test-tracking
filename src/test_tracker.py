@@ -47,7 +47,7 @@ from ui.common import (
     AMBER, GREEN, MUTED, RED, _Task, _card_merger, _open_link, _settings, _small_label,
     _version_tuple)
 from ui.dates import DateBar
-from ui.settings_dialogs import ColorsDialog, NewPasscodeDialog, SettingsDialog
+from ui.settings_dialogs import ColorsDialog, DoneDialog, NewPasscodeDialog, SettingsDialog
 from ui.updates import (
     VersionsDialog, WhatsNewDialog, _changelog_sections, _changelog_text, _fetch_releases)
 from ui import updates as ota
@@ -754,6 +754,7 @@ class TrackerApp(QMainWindow):
     def _show_data(self, data):
         self.data = data
         charts.set_overrides(store.color_overrides(data.get("settings")))
+        store.apply_shared(data.get("settings"))
         charts.register(data)
         self.view_bar.refresh()                   # shared views may have changed in the sheet
         self.changelog_page.refresh()
@@ -1354,6 +1355,23 @@ class TrackerApp(QMainWindow):
         if dlg.changed_passcode:
             settings[store.PASSCODE_KEY] = store.hash_passcode(dlg.changed_passcode)
         self._save_settings(settings, "Chart colours saved for everyone.")
+
+    def open_done(self, tab):
+        """Right-click a tile → Choose what counts as done…: the tab's status column and its
+        done values, shared with everyone (admin)."""
+        unlocked = self._admin_unlock(self, "what counts as done")
+        if not unlocked:
+            return
+        settings, stored = unlocked
+        custom = bool((self.tile_settings().get(tab["title"]) or {}).get("sql"))
+        dlg = DoneDialog(self, tab, custom_tile=custom)
+        if dlg.exec_() != QDialog.Accepted:
+            if settings.get(store.PASSCODE_KEY) != stored:
+                self._save_settings(settings, "Admin passcode set.")
+            return
+        if dlg.use_pct is not None and dlg.use_pct.isChecked():
+            self.set_tile(tab["title"], stat=None)      # back to the built-in % done tile
+        self._save_settings(dlg.result_settings(settings), f"Saved what counts as done in {tab['title']} for everyone.")
 
     def open_columns(self, parent=None):
         unlocked = self._admin_unlock(parent or self, "filters")

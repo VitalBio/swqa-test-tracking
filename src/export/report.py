@@ -171,6 +171,7 @@ class Snapshot:
         self.tc = export_paint.THEMES[self.theme]
         self.settings = settings or {}
         charts.set_overrides(store.color_overrides(self.settings))
+        store.apply_shared(self.settings)
         charts.register(data)            # same colors as the dashboard
         if layouts is None:
             layouts = {t["title"]: lay.layout_for(t, self.settings) for t in data["tabs"]}

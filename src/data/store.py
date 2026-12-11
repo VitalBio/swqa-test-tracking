@@ -111,6 +111,8 @@ SETTINGS_TAB = "Test Tracker Settings"
 TESTING_TAB = "Test Tracker Feature Testing"      # synced from JIRA by the admin's app (feature_testing.py)
 PASSCODE_KEY = "admin_passcode"
 COLOR_PREFIX = "color:"
+DONE_PREFIX = "done:"                 # done:<status value> = "1" counts as done, "0" doesn't
+STATUS_COL_PREFIX = "status_column:"  # status_column:<tab> = the column that says how far along a row is
 
 def hash_passcode(passcode):
     salt = secrets.token_hex(16)
@@ -124,6 +126,30 @@ def check_passcode(passcode, stored):
     except (ValueError, AttributeError):
         return False
     return hmac.compare_digest(got.hex(), want)
+
+def done_overrides(settings):
+    """{status value (lower case): True/False}: what the admin said counts as done, where
+    it differs from what the words say (e.g. "Tested" is done; "Closed" is not)."""
+    return {k[len(DONE_PREFIX):]: v == "1" for k, v in (settings or {}).items()
+            if k.startswith(DONE_PREFIX) and v in ("0", "1")}
+
+def status_picks(settings):
+    """{tab title (lower case): column name} for tabs whose status column the admin chose."""
+    return {k[len(STATUS_COL_PREFIX):]: v for k, v in (settings or {}).items()
+            if k.startswith(STATUS_COL_PREFIX) and v.strip()}
+
+STATUS_PICK = {}      # status_picks() of the sheet on screen (set with the colours)
+
+def set_status_picks(picks):
+    STATUS_PICK.clear()
+    STATUS_PICK.update(picks or {})
+
+def apply_shared(settings):
+    """The sheet's shared choices that change how rows are read: what counts as done, and
+    each tab's status column. Call before drawing (the dashboard, the export)."""
+    from dashboard import charts
+    charts.set_done(done_overrides(settings))
+    set_status_picks(status_picks(settings))
 
 def color_overrides(settings):
     """{key: "#RRGGBB"} chosen by the admin. Keys are a status value ("blocked"),
@@ -428,8 +454,21 @@ def in_range(value, rng):
     d = parse_date(value)
     return d is not None and (rng is None or rng[0] <= d <= rng[1])
 
+def _picked_status(tab):
+    name = STATUS_PICK.get((tab.get("title") or "").strip().lower())
+    if not name:
+        return None
+    return next((c for c in tab["columns"] if c["name"].strip().lower() == name.strip().lower()), None)
+
 def status_column(tab):
-    """The column that says how far along each row is (e.g. "Current Status")."""
+    """The column that says how far along each row is (e.g. "Current Status"): the admin's
+    choice (right-click a tile → Choose what counts as done…), or a guess from the names."""
+    picked = _picked_status(tab)
+    if picked:
+        return picked
+    return guess_status_column(tab)
+
+def guess_status_column(tab):
     cols = tab["columns"]
     for test in (lambda c: c["kind"] == "dropdown" and "status" in c["name"].lower(),
                  lambda c: "status" in c["name"].lower(),
@@ -471,6 +510,9 @@ def is_version(col):
 
 def status_columns(tab):
     """All status dropdowns, e.g. "Coder E2E Status" and "Atlantis Status"."""
+    picked = _picked_status(tab)
+    if picked:
+        return [picked]
     cols = [c for c in tab["columns"] if c["kind"] == "dropdown" and "status" in c["name"].lower()]
     if cols:
         return cols

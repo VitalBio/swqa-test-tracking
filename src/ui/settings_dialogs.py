@@ -460,3 +460,111 @@ class TokensDialog(QDialog):
             QMessageBox.warning(self, "Couldn't save", str(exc))
             return
         super().accept()
+
+
+# ── what counts as done ───────────────────────────────────────────────────────
+
+class DoneDialog(QDialog):
+    """Pick a tab's status column (the one that says how far along each row is) and which
+    of its values count as done. Drives the tile's % done, the status donut and every
+    "done" count, for everyone."""
+
+    def __init__(self, parent, tab, custom_tile=False):
+        super().__init__(parent)
+        self.tab = tab
+        self.setWindowTitle("What counts as done")
+        self.setMinimumWidth(460)
+        lay = QVBoxLayout(self)
+        intro = QLabel(f"How far along each row of <b>{tab['title']}</b> is, and which values mean "
+                       "it's done. This sets the tile's % done and the status charts, for everyone.")
+        intro.setWordWrap(True)
+        lay.addWidget(intro)
+
+        form = QFormLayout()
+        self.column = QComboBox()
+        rows = [r for r in tab["rows"] if not store.is_blank(r)]
+        self._rows = rows
+        current = store.status_column(tab)
+        for c in tab["columns"]:
+            values = {r["values"][c["pos"]].strip() for r in rows} - {""}
+            if c["kind"] == "dropdown" or (c["kind"] == "text" and 0 < len(values) <= 15):
+                self.column.addItem(c["name"], c)
+                if current is not None and c is current:
+                    self.column.setCurrentIndex(self.column.count() - 1)
+        form.addRow("Status column", self.column)
+        lay.addLayout(form)
+
+        lay.addWidget(_small_label("Tick the values that count as done:", MUTED, 12))
+        self.values = QListWidget()
+        self.values.setMinimumHeight(200)
+        lay.addWidget(self.values)
+        self.summary = _small_label("", MUTED, 12)
+        lay.addWidget(self.summary)
+
+        self.use_pct = None
+        if custom_tile:
+            from PyQt5.QtWidgets import QCheckBox
+            self.use_pct = QCheckBox("Show % done on the tile (instead of the number you set for it)")
+            self.use_pct.setChecked(True)
+            lay.addWidget(self.use_pct)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        lay.addWidget(buttons)
+        self.column.currentIndexChanged.connect(self._fill)
+        self.values.itemChanged.connect(lambda _: self._sum())
+        self._fill()
+
+    def _col(self):
+        return self.column.currentData()
+
+    def _fill(self):
+        col = self._col()
+        self.values.blockSignals(True)
+        self.values.clear()
+        if col is not None:
+            from collections import Counter
+            counts = Counter(r["values"][col["pos"]].strip() for r in self._rows)
+            values = list(dict.fromkeys(list(col["options"]) + sorted(v for v in counts if v)))
+            for v in values:
+                it = QListWidgetItem(f"{v}   ({counts.get(v, 0)})")
+                it.setData(Qt.UserRole, v)
+                it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+                it.setCheckState(Qt.Checked if charts.classify(v) == "done" else Qt.Unchecked)
+                self.values.addItem(it)
+        self.values.blockSignals(False)
+        self._sum()
+
+    def done_values(self):
+        """{value: counts as done?} for every value listed."""
+        return {self.values.item(i).data(Qt.UserRole): self.values.item(i).checkState() == Qt.Checked
+                for i in range(self.values.count())}
+
+    def _sum(self):
+        col = self._col()
+        if col is None or not self._rows:
+            self.summary.setText("")
+            return
+        done = {v for v, on in self.done_values().items() if on}
+        n = sum(r["values"][col["pos"]].strip() in done for r in self._rows)
+        self.summary.setText(f"{n} of {len(self._rows)} rows done ({round(100 * n / len(self._rows))}%) "
+                             "· blanks count as not started")
+
+    def result_settings(self, settings):
+        """`settings` with this tab's status column and done values set."""
+        out = dict(settings)
+        col = self._col()
+        key = store.STATUS_COL_PREFIX + self.tab["title"].strip().lower()
+        guess = store.guess_status_column(self.tab)
+        if col is None or (guess is not None and col["name"] == guess["name"]):
+            out.pop(key, None)                    # the app's own guess: nothing to remember
+        else:
+            out[key] = col["name"]
+        for v, on in self.done_values().items():
+            k = store.DONE_PREFIX + v.strip().lower()
+            if on == (charts.classify_by_words(v) == "done"):
+                out.pop(k, None)                  # the words already say so
+            else:
+                out[k] = "1" if on else "0"
+        return out

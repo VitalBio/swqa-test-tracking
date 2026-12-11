@@ -67,8 +67,14 @@ _RULES = [
 CLASS_ORDER = ["done", "active", "warning", "blocked", "cancelled", "pending", "deferred", "other"]
 
 
-def classify(value):
-    """"done", "active", "blocked", … for a status value (by keyword)."""
+DONE = {}           # {status value (lower case): True/False}: the admin's "counts as done" choices
+
+def set_done(done):
+    DONE.clear()
+    DONE.update(done or {})
+
+def classify_by_words(value):
+    """"done", "active", "blocked", … for a status value, from its words alone."""
     v = (value or "").strip().lower()
     if not v:
         return "pending"
@@ -76,6 +82,18 @@ def classify(value):
         if any(w in v for w in words):
             return cls
     return "other"
+
+def classify(value):
+    """"done", "active", "blocked", … for a status value: by keyword, unless the admin
+    said whether it counts as done."""
+    v = (value or "").strip().lower()
+    cls = classify_by_words(v)
+    if v in DONE:
+        if DONE[v]:
+            return "done"
+        if cls == "done":
+            return "other"
+    return cls
 
 
 OVERRIDES = {}      # {status value (lower case): color}, chosen by the admin in the app
@@ -198,8 +216,12 @@ def status_colors(values, options=(), use_overrides=True):
             colors[v] = _override(low)
         elif not low:
             colors[v] = PENDING
+        elif DONE.get(low):
+            colors[v] = GOOD                       # the admin said it counts as done
         else:
             colors[v] = next((color for words, _, color in _RULES if any(w in low for w in words)), None)
+            if colors[v] == GOOD and low in DONE:   # said not to count as done: not green
+                colors[v] = None
             if colors[v] is None:
                 unknown.append(v)
     taken = {c.upper() for c in colors.values() if c}

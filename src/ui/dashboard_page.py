@@ -648,6 +648,7 @@ class Dashboard(QScrollArea):
         conf = self.win.tile_settings().get(tab["title"]) or {}
         menu = QMenu(self)
         menu.addAction("Edit tile…", lambda: self.win.edit_tile(tab))
+        menu.addAction("Choose what counts as done…", lambda: QTimer.singleShot(0, lambda: self.win.open_done(tab)))
         if conf.get("sql"):
             menu.addAction("Use the built-in tile", lambda: self.win.set_tile(tab["title"], stat=None))
         menu.addAction("Hide tile", lambda: self.win.set_tile(tab["title"], hidden=True))
