@@ -11,7 +11,7 @@ import getpass, os, re, sys
 from PyQt5.QtWidgets import (
     QComboBox, QFrame, QHBoxLayout, QLabel, QListView, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 from PyQt5.QtCore import Qt, pyqtSignal
-from PyQt5.QtGui import QPixmap
+from PyQt5.QtGui import QPixmap, QFontMetrics
 
 from app_info import APP_CHANNEL, APP_TITLE, APP_VERSION
 from ui import theme as ui_theme
@@ -45,6 +45,56 @@ def _initials(name):
     return ("".join(p[0] for p in parts[:2]) or "?").upper()
 
 
+class _ElidedLabel(QLabel):
+    """A one-line label that ends in "…" when it doesn't fit, instead of being cut off."""
+
+    def __init__(self, text=""):
+        super().__init__()
+        self._full = text
+        self.setSizePolicy(self.sizePolicy().Ignored, self.sizePolicy().Preferred)
+        self.setMinimumWidth(20)
+        self.set_full_text(text)
+
+    def set_full_text(self, text):
+        self._full = text or ""
+        self.setToolTip(self._full)
+        self._elide()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._elide()
+
+    def _elide(self):
+        super().setText(QFontMetrics(self.font()).elidedText(self._full, Qt.ElideRight, max(self.width(), 20)))
+
+
+class _SheetCard(QFrame):
+    """The release card at the top of the sidebar: one big button that opens the sheet list."""
+    clicked = pyqtSignal()
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("sheetCard")
+        self.setAttribute(Qt.WA_Hover)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setProperty("down", False)
+
+    def _down(self, on):
+        self.setProperty("down", on)
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            self._down(True)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            self._down(False)
+            if self.rect().contains(e.pos()):
+                self.clicked.emit()
+
+
 class Sidebar(QFrame):
     navigate = pyqtSignal(object)            # the page widget to show
     page_menu = pyqtSignal(object, object)   # (page widget, global position): right-click on a page
@@ -64,6 +114,12 @@ class Sidebar(QFrame):
         self.setStyleSheet(f"""
             QFrame#sidebar {{ background: {bg}; }}
             QFrame#sideCard {{ background: {SIDE_CARD}; border-radius: 10px; }}
+            QFrame#sheetCard {{ background: {SIDE_CARD}; border-radius: 10px; border: 1px solid {SIDE_CARD}; }}
+            QFrame#sheetCard:hover {{ background: {SIDE_HOVER}; border-color: #5A4785; }}
+            QFrame#sheetCard[down="true"] {{ background: {SIDE_ACTIVE}; border-color: #6C58A0; }}
+            QLabel#sheetName {{ color: {SIDE_WHITE}; font-weight: 600; font-size: 13px; background: transparent; }}
+            QLabel#sheetChevron {{ color: {SIDE_MUTED}; font-size: 17px; background: transparent; }}
+            QFrame#sheetCard:hover QLabel#sheetChevron {{ color: {SIDE_WHITE}; }}
             QScrollArea, QWidget#navList {{ background: transparent; border: none; }}
             QPushButton#nav {{
                 text-align: left; color: {SIDE_TEXT}; background: transparent; border: none;
@@ -110,20 +166,37 @@ class Sidebar(QFrame):
         root.addLayout(brand)
         root.addSpacing(14)
 
-        # the release sheet: a badge, the sheet picker, and a line under it
-        ws = QFrame()
-        ws.setObjectName("sideCard")
-        ws_lay = QHBoxLayout(ws)
-        ws_lay.setContentsMargins(10, 9, 8, 9)
+        # the release sheet: one card that opens the sheet list (badge, name ▾, a line under it)
+        ws = _SheetCard()
+        ws.setToolTip("The release sheet you're looking at. Click to pick another, or add one.")
+        card = QVBoxLayout(ws)
+        card.setContentsMargins(10, 9, 10, 9)
+        card.setSpacing(0)
+        ws_lay = QHBoxLayout()
         ws_lay.setSpacing(10)
         self.badge = QLabel("Q")
         self.badge.setFixedSize(30, 30)
         self.badge.setAlignment(Qt.AlignCenter)
         self.badge.setStyleSheet("background:#F3E3C3; color:#7A4E12; border-radius:7px; "
                                  "font-weight:700; font-size:13px;")
-        ws_lay.addWidget(self.badge, 0, Qt.AlignTop)
+        ws_lay.addWidget(self.badge, 0, Qt.AlignVCenter)
         ws_text = QVBoxLayout()
-        ws_text.setSpacing(0)
+        ws_text.setSpacing(1)
+        self.sheet_name = _ElidedLabel("")
+        self.sheet_name.setObjectName("sheetName")
+        self.ws_sub = QLabel("")
+        self.ws_sub.setStyleSheet(f"color:{SIDE_MUTED}; font-size:11px; background:transparent;")
+        ws_text.addWidget(self.sheet_name)
+        ws_text.addWidget(self.ws_sub)
+        ws_lay.addLayout(ws_text, 1)
+        chevron = QLabel("▾")
+        chevron.setObjectName("sheetChevron")
+        ws_lay.addWidget(chevron, 0, Qt.AlignVCenter)
+        card.addLayout(ws_lay)
+        for w in (self.badge, self.sheet_name, self.ws_sub, chevron):
+            w.setAttribute(Qt.WA_TransparentForMouseEvents)   # the card takes the click
+
+        # the picker itself has no height: it's the list that opens, just under the card
         self.release = release_combo
         self.release.setObjectName("sheet")
         # a plain list view draws its rows from the stylesheet; the Mac's default menu-style
@@ -133,16 +206,13 @@ class Sidebar(QFrame):
         self.release.setMinimumWidth(0)
         self.release.setMaximumWidth(16777215)
         self.release.setMinimumHeight(0)
+        self.release.setFixedHeight(0)
         self.release.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.release.setMinimumContentsLength(10)
-        self.release.setCursor(Qt.PointingHandCursor)
-        self.release.setToolTip("The release sheet you're looking at. Pick another, or add one.")
-        self.release.currentTextChanged.connect(lambda t: self.badge.setText((page_title(t)[:1] or "Q").upper()))
-        self.ws_sub = QLabel("")
-        self.ws_sub.setStyleSheet(f"color:{SIDE_MUTED}; font-size:11px; padding-left:2px;")
-        ws_text.addWidget(self.release)
-        ws_text.addWidget(self.ws_sub)
-        ws_lay.addLayout(ws_text, 1)
+        self.release.currentTextChanged.connect(self._sheet_changed)
+        card.addWidget(self.release)
+        ws.clicked.connect(self.release.showPopup)
+        self._sheet_changed(self.release.currentText())
         root.addWidget(ws)
         root.addSpacing(12)
 
@@ -277,9 +347,15 @@ class Sidebar(QFrame):
         for key, b in self.buttons.items():
             b.setChecked(page is not None and key == id(page))
 
+    def _sheet_changed(self, text):
+        if text.startswith("+ "):                  # "+ Add another release…" is an action, not a sheet
+            return
+        self.sheet_name.set_full_text(text)
+        self.badge.setText((page_title(text)[:1] or "Q").upper())
+
     def set_sheet_line(self, text):
         self.ws_sub.setText(text)
-        self.badge.setText((page_title(self.release.currentText())[:1] or "Q").upper())
+        self._sheet_changed(self.release.currentText())
 
     def set_connection(self, title, sub, dot, tip=""):
         self.conn_title.setText(f'<span style="color:{DOT[dot]};">●</span>&nbsp; {title}')

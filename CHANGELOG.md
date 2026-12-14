@@ -1,5 +1,8 @@
 # What's new
 
+## 3.2.2
+- **The release sheet at the top of the sidebar looks like what it is: a menu.** It has a ▾, lights up when you hover over it, and the whole card opens the list of sheets (just below it) when you click anywhere on it. Long sheet names end in "…" instead of being cut off; hover to see the whole name.
+
 ## 3.2.1
 - **A chart's blank slice takes the colour you pick.** In charts you set up yourself, the slice for empty cells (e.g. *To Be Reviewed*) was always grey, even after you picked a colour for it in *Chart colours* or the card's *Colours*. It now uses your colour, like the other charts do.
 
