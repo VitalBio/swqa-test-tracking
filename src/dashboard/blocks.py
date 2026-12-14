@@ -942,9 +942,9 @@ def run_query(b, ctx):
 def _query_colors(b, name, values):
     colors = _query_colors_raw(b, name, values)
     blank = (b.get("blank_label") or "(blank)").strip()
-    for v in values:                               # blanks are always grey
+    for v in values:          # blanks are grey, unless a colour was picked for them (Chart colours / the card's)
         if v in (blank, "(blank)"):
-            colors[v] = charts.PENDING
+            colors[v] = charts._override(v.strip().lower()) or charts._override("") or charts.PENDING
     return colors
 
 def _query_colors_raw(b, name, values):

@@ -1,5 +1,8 @@
 # What's new
 
+## 3.2.1
+- **A chart's blank slice takes the colour you pick.** In charts you set up yourself, the slice for empty cells (e.g. *To Be Reviewed*) was always grey, even after you picked a colour for it in *Chart colours* or the card's *Colours*. It now uses your colour, like the other charts do.
+
 ## 3.2.0
 - **% done in a pie chart.** When you add or edit a chart (✎ Edit → a chart) and show it as a *Pie*, choose what goes *In the middle*: the total (e.g. *178 rows*) or **% done**. With % done, tick the values that count as done (e.g. *Tested* in *QA Testing Status*); the preview updates as you tick, and the chart keeps your choice on the dashboard and in the export. It starts with the values the sheet already counts as done.
 
