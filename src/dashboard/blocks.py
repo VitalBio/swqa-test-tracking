@@ -1064,8 +1064,13 @@ def _sql(b, tabs, ctx):
         total = sum(r[vi] or 0 for r in rows)
         pie = charts.DonutChart()
         word = unit[:-1] if total == 1 and unit.endswith("s") else unit
+        middle = (_fmt(total), word)
+        if b.get("center") == "done" and total:        # the chart's own idea of done (✎ Edit chart)
+            done_vals = {v.strip().lower() for v in b.get("done_values") or []}
+            done = sum(r[vi] or 0 for v, r in zip(values, rows) if v.strip().lower() in done_vals)
+            middle = (f"{round(100 * done / total)}%", "done")
         pie.set_data([(v, r[vi] or 0, colors.get(v, charts.PENDING)) for v, r in zip(values, rows)],
-                     (_fmt(total), word))
+                     middle)
         by_label = {v: ref_list(r) for v, r in zip(values, rows)}
         return [Part(title, pie, lambda v, db=db, m=by_label: _refs_pick(db)(m.get(v, [])))]
 

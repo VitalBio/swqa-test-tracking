@@ -1,5 +1,8 @@
 # What's new
 
+## 3.2.0
+- **% done in a pie chart.** When you add or edit a chart (✎ Edit → a chart) and show it as a *Pie*, choose what goes *In the middle*: the total (e.g. *178 rows*) or **% done**. With % done, tick the values that count as done (e.g. *Tested* in *QA Testing Status*); the preview updates as you tick, and the chart keeps your choice on the dashboard and in the export. It starts with the values the sheet already counts as done.
+
 ## 3.1.1
 - **Tiles show every status again on lists with a target date.** The dashboard's *Dates* filtered tabs like the SRS list by their *Target Date*, so *Today* only showed the rows due today (and just two of their statuses). Planned dates (*Target*, *Projected*, *Due*, *Deadline*) no longer count as the date a row happened, so those tabs show all their rows whatever the dates. A chart you set up to filter by one of those dates still does.
 

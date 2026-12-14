@@ -496,9 +496,32 @@ class AddChartDialog(QDialog):
         self.on_dash.setChecked(self.block.get("dash", True))
         self.on_export = QCheckBox("In export")
         self.on_export.setChecked(self.block.get("export", True))
+        # a pie's middle: the total, or the % of it that's done (ticked values)
+        self.center = QComboBox()
+        self.center.addItem("The total (e.g. 178 rows)", "total")
+        self.center.addItem("% done", "done")
+        self.center.setCurrentIndex(1 if self.block.get("center") == "done" else 0)
+        self.done_list = QListWidget()
+        self.done_list.setMaximumHeight(130)
+        self.done_list.setToolTip("Tick the values that count as done")
+        self._done = ({v.strip().lower() for v in self.block.get("done_values") or []}
+                      if self.block.get("center") == "done" else None)    # None: the sheet's own idea of done
+        self.done_hint = _small_label("Tick what counts as done:", MUTED)
+        mid = QVBoxLayout()
+        mid.setContentsMargins(0, 0, 0, 0)
+        mid.setSpacing(4)
+        mid.addWidget(self.center)
+        mid.addWidget(self.done_hint)
+        mid.addWidget(self.done_list)
+        self.center_w = QWidget()
+        self.center_w.setLayout(mid)
+        self.center.currentIndexChanged.connect(self._center_changed)
+        self.done_list.itemChanged.connect(self._done_ticked)
         common = QFormLayout()
         common.setSpacing(8)
         common.addRow("Show as", show_row)
+        common.addRow("In the middle", self.center_w)
+        self.common = common
         common.addRow("Title", self.title)
         places = QHBoxLayout()
         places.addWidget(self.on_dash)
@@ -709,10 +732,49 @@ class AddChartDialog(QDialog):
                 lbl.setVisible(on)
         self.only_failed.setVisible(src in ("runs", "issues"))
 
+    def _center_changed(self, *_):
+        pct = self.center.currentData() == "done"
+        self.done_list.setVisible(pct)
+        self.done_hint.setVisible(pct)
+        if not self._loading:
+            self._changed()
+
+    def _done_ticked(self, *_):
+        self._done = {self.done_list.item(k).data(Qt.UserRole).strip().lower()
+                      for k in range(self.done_list.count())
+                      if self.done_list.item(k).checkState() == Qt.Checked}
+        self._changed()
+
+    def _done_values(self, labels):
+        """The labels that count as done: the ones ticked, or the sheet's idea of done."""
+        if self._done is None:
+            return [v for v in labels if charts.classify(v) == "done"]
+        return [v for v in labels if v.strip().lower() in self._done]
+
+    def _fill_done(self, labels):
+        """List the chart's values to tick, keeping what's ticked."""
+        done = set(self._done_values(labels))
+        self.done_list.blockSignals(True)
+        self.done_list.clear()
+        for v in labels:
+            it = QListWidgetItem(v)
+            it.setData(Qt.UserRole, v)
+            it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+            it.setCheckState(Qt.Checked if v in done else Qt.Unchecked)
+            self.done_list.addItem(it)
+        self.done_list.blockSignals(False)
+
     def _set_show(self, key, quiet=False):
         self.show_as = key
         for k, b in self.show_btns.items():
             b.setChecked(k == key)
+        if hasattr(self, "common"):
+            pie = key == "pie"
+            self.center_w.setVisible(pie)
+            lbl = self.common.labelForField(self.center_w)
+            if lbl:
+                lbl.setVisible(pie)
+            self._center_changed()
         self._visible_fields()
         if not quiet:
             self._changed()
@@ -778,8 +840,12 @@ class AddChartDialog(QDialog):
             b["blank_label"] = chartquery.blanks_of(spec)[1]
             b["color_by"] = spec.get("series") if self.show_as in ("bars", "days") and spec.get("series") \
                 else spec.get("group")
-        for k in ("column", "count", "colors", "which", "columns", "hide_zero"):
+        for k in ("column", "count", "colors", "which", "columns", "hide_zero", "center", "done_values"):
             b.pop(k, None)
+        if self.show_as == "pie" and self.center.currentData() == "done":
+            labels = [self.done_list.item(k).data(Qt.UserRole) for k in range(self.done_list.count())]
+            b["center"] = "done"
+            b["done_values"] = self._done_values(labels) if labels else sorted(self._done or [])
         return b
 
     def _preview(self):
@@ -806,6 +872,11 @@ class AddChartDialog(QDialog):
             for k, i in enumerate(vis):
                 self.pv_table.setItem(r, k, QTableWidgetItem("" if row[i] is None else str(row[i])))
         self.pv_table.resizeColumnsToContents()
+        if self.show_as == "pie":
+            kind, li, _, _ = chartquery.shape(cols, rows, "pie")
+            if kind == "pie":
+                self._fill_done([str(r[li]) if r[li] is not None else "(blank)" for r in rows])
+                b = self.result_block()          # the ticks as listed now
         try:
             parts = blocks.render(b, [self.tab], ctx) or []
         except Exception as exc:
