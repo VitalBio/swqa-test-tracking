@@ -144,8 +144,8 @@ def to_sql(spec, db):
     # blanks: hidden (left out), or counted under a name ("Unassigned", "(blank)"…)
     show_blanks, blank = blanks_of(spec)
 
-    def value(col):
-        return f"COALESCE(NULLIF({q(col)}, ''), {lit(blank)})" if show_blanks else q(col)
+    def value(col, name=blank):
+        return f"COALESCE(NULLIF({q(col)}, ''), {lit(name)})" if show_blanks else q(col)
 
     def not_blank(col):
         return f"{q(col)} IS NOT NULL AND {q(col)} != ''"
@@ -166,7 +166,8 @@ def to_sql(spec, db):
     series = spec.get("series") if show == "bars" else None
     if not show_blanks:
         where += [not_blank(c) for c in (group, series) if c]
-    sel = f"{value(group)} AS label" + (f", {value(series)} AS series" if series else "")
+    # the split column's blanks get their own name: they're a different column's blanks
+    sel = f"{value(group)} AS label" + (f", {value(series, series_blank_of(spec))} AS series" if series else "")
     grp = "label" + (", series" if series else "")
     sql = f"SELECT {sel},\n       COUNT(*) AS n,\n       {rows_ref}\nFROM {q(table)}"
     if where:
@@ -177,10 +178,10 @@ def to_sql(spec, db):
 def suggested_blank_name(col):
     """What to call blank cells: "Unassigned" for people columns, "No status" for statuses…"""
     low = (col or "").lower()
+    if "status" in low:                    # before "qa ": "QA Testing Status" is a status
+        return "No status"
     if any(w in low for w in ("assign", "owner", "tester", "qa ")):
         return "Unassigned"
-    if "status" in low:
-        return "No status"
     return "(blank)"
 
 def blanks_of(spec):
@@ -192,6 +193,12 @@ def blanks_of(spec):
     name = (spec.get("blank_label") or "").strip() or suggested_blank_name(
         spec.get("series") if spec.get("show") == "days" else spec.get("group"))
     return bool(show), name
+
+
+def series_blank_of(spec):
+    """What blank cells of the Split by column are called (bars), e.g. "No status": not
+    the same blanks as the Group by column's, so not the same name unless you say so."""
+    return (spec.get("series_blank_label") or "").strip() or suggested_blank_name(spec.get("series"))
 
 
 def unit_for(spec):

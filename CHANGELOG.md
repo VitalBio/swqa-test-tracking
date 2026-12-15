@@ -1,5 +1,8 @@
 # What's new
 
+## 3.2.3
+- **Blanks in a split bar chart get their own name.** In a bar chart grouped by one column and split by another (e.g. *VER Priority* split by *QA Testing Status*), empty cells in both columns were called the same thing, e.g. *(blank)*. The split column's blanks now have their own name, under *Blanks* → *…and blank QA Testing Status as* (e.g. *To Be Reviewed*). By default it's *No status* for a status column.
+
 ## 3.2.2
 - **The release sheet at the top of the sidebar looks like what it is: a menu.** It has a ▾, lights up when you hover over it, and the whole card opens the list of sheets (just below it) when you click anywhere on it. Long sheet names end in "…" instead of being cut off; hover to see the whole name.
 

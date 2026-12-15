@@ -431,9 +431,28 @@ class AddChartDialog(QDialog):
         blanks.setContentsMargins(0, 0, 0, 0)
         blanks.addWidget(self.show_blanks)
         blanks.addWidget(self.blank_name)
+        self.series_blank_lbl = QLabel("and blank splits as")
+        self.series_blank_lbl.setFont(self.show_blanks.font())     # reads as part of the checkbox's line
+        self.series_blank_name = QLineEdit()
+        self.series_blank_name.setMaximumWidth(200)
+        self.series_blank_name.setToolTip("Rows where the Split by column is empty: a different "
+                                          "column's blanks, so they get their own name")
+        self.series_blank_name.textChanged.connect(self._changed)
+        self.show_blanks.toggled.connect(lambda on: self.series_blank_name.setEnabled(on))
+        series_row = QHBoxLayout()                 # a line of its own, under the first
+        series_row.setContentsMargins(0, 0, 0, 0)
+        series_row.addSpacing(22)
+        series_row.addWidget(self.series_blank_lbl)
+        series_row.addWidget(self.series_blank_name)
+        series_row.addStretch(1)
         blanks.addStretch(1)
+        blanks_v = QVBoxLayout()
+        blanks_v.setContentsMargins(0, 0, 0, 0)
+        blanks_v.setSpacing(4)
+        blanks_v.addLayout(blanks)
+        blanks_v.addLayout(series_row)
         self.blanks_w = QWidget()
-        self.blanks_w.setLayout(blanks)
+        self.blanks_w.setLayout(blanks_v)
         self.form.addRow("Blanks", self.blanks_w)
         self.form.addRow("Dates", self.dates)
         simple = QWidget()
@@ -604,6 +623,8 @@ class AddChartDialog(QDialog):
         self.show_blanks.setChecked(show_blanks)
         self.blank_name.setText((spec.get("blank_label") or "").strip())
         self.blank_name.setEnabled(show_blanks)
+        self.series_blank_name.setText((spec.get("series_blank_label") or "").strip())
+        self.series_blank_name.setEnabled(show_blanks)
         if self.hand_written:
             self.sql.setPlainText((block or {}).get("sql", ""))
         self._set_show(self.show_as, quiet=True)
@@ -715,6 +736,7 @@ class AddChartDialog(QDialog):
             "show": self.show_as,
             "show_blanks": self.show_blanks.isChecked(),
             "blank_label": self.blank_name.text().strip(),
+            "series_blank_label": self.series_blank_name.text().strip(),
         }
 
     def _visible_fields(self):
@@ -724,7 +746,9 @@ class AddChartDialog(QDialog):
                 self.group: self.show_as in ("pie", "bars"),
                 self.series: self.show_as in ("bars", "days"),
                 self.cols: self.show_as == "table",
-                self.blanks_w: self.show_as != "table"}
+                self.blanks_w: self.show_as != "table",
+                self.series_blank_name: self.show_as == "bars" and bool(self.series.currentData()),
+                self.series_blank_lbl: self.show_as == "bars" and bool(self.series.currentData())}
         for w, on in show.items():
             w.setVisible(on)
             lbl = self.form.labelForField(w)
@@ -826,6 +850,9 @@ class AddChartDialog(QDialog):
         self.title.setPlaceholderText(chartquery.default_title(spec) if not self.hand_written else "Query")
         self.blank_name.setPlaceholderText(chartquery.suggested_blank_name(
             spec.get("series") if self.show_as == "days" else spec.get("group")))
+        self.series_blank_name.setPlaceholderText(chartquery.suggested_blank_name(spec.get("series")))
+        self.series_blank_lbl.setText(f"and blank {chartquery.friendly(spec['series'])} as"
+                                      if spec.get("series") else "and blank splits as")
         self.timer.start(250)
 
     def result_block(self):
@@ -838,6 +865,10 @@ class AddChartDialog(QDialog):
         if not self.hand_written:
             b["unit"] = chartquery.unit_for(spec)
             b["blank_label"] = chartquery.blanks_of(spec)[1]
+            if self.show_as == "bars" and spec.get("series"):
+                b["series_blank_label"] = chartquery.series_blank_of(spec)
+            else:
+                b.pop("series_blank_label", None)
             b["color_by"] = spec.get("series") if self.show_as in ("bars", "days") and spec.get("series") \
                 else spec.get("group")
         for k in ("column", "count", "colors", "which", "columns", "hide_zero", "center", "done_values"):
