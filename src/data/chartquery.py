@@ -225,6 +225,24 @@ _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 def is_number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
+def tidy_blanks(b, rows, idxs):
+    """Blank cells in a query written by hand: renamed (Blanks box), or left out when
+    "Show blanks" is unticked. Charts saved before the box applied to them are untouched."""
+    if b.get("simple") is not None or ("show_blanks" not in b and not b.get("blank_label")):
+        return rows
+    show, name = b.get("show_blanks", True), (b.get("blank_label") or "").strip() or "(blank)"
+    out = []
+    for r in rows:
+        r = list(r)
+        blank = [i for i in idxs if i is not None and r[i] in (None, "")]
+        if blank and not show:
+            continue
+        for i in blank:
+            r[i] = name
+        out.append(r)
+    return out
+
+
 def shape(cols, rows, show="auto"):
     """How to draw a result: ("pie"|"bars"|"days"|"table", label i, series i or None, value i)."""
     vis = [i for i, c in enumerate(cols) if not c.startswith("_")]

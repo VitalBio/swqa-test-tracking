@@ -453,7 +453,6 @@ class AddChartDialog(QDialog):
         blanks_v.addLayout(series_row)
         self.blanks_w = QWidget()
         self.blanks_w.setLayout(blanks_v)
-        self.form.addRow("Blanks", self.blanks_w)
         self.form.addRow("Dates", self.dates)
         simple = QWidget()
         simple.setLayout(self.form)
@@ -539,6 +538,7 @@ class AddChartDialog(QDialog):
         common = QFormLayout()
         common.setSpacing(8)
         common.addRow("Show as", show_row)
+        common.addRow("Blanks", self.blanks_w)     # here, not in Simple: it works on SQL written by hand too
         common.addRow("In the middle", self.center_w)
         self.common = common
         common.addRow("Title", self.title)
@@ -627,6 +627,10 @@ class AddChartDialog(QDialog):
         self.series_blank_name.setEnabled(show_blanks)
         if self.hand_written:
             self.sql.setPlainText((block or {}).get("sql", ""))
+            hand_show = (block or {}).get("show_blanks", True)    # a query's own WHERE decides, until you untick
+            self.show_blanks.setChecked(hand_show)
+            self.blank_name.setText(((block or {}).get("blank_label") or "").strip())
+            self.blank_name.setEnabled(hand_show)
         self._set_show(self.show_as, quiet=True)
 
     def _fill_columns(self):
@@ -741,17 +745,18 @@ class AddChartDialog(QDialog):
 
     def _visible_fields(self):
         src = self.src.currentData() or ""
+        split = self.show_as == "bars" and bool(self.series.currentData()) and not self.hand_written
         show = {self.tr_box: src in ("runs", "issues", "resolutions") and len(self.trackers) > 0,
                 self.product: src == "bugs",
                 self.group: self.show_as in ("pie", "bars"),
                 self.series: self.show_as in ("bars", "days"),
                 self.cols: self.show_as == "table",
                 self.blanks_w: self.show_as != "table",
-                self.series_blank_name: self.show_as == "bars" and bool(self.series.currentData()),
-                self.series_blank_lbl: self.show_as == "bars" and bool(self.series.currentData())}
+                self.series_blank_name: split,
+                self.series_blank_lbl: split}
         for w, on in show.items():
             w.setVisible(on)
-            lbl = self.form.labelForField(w)
+            lbl = self.form.labelForField(w) or self.common.labelForField(w)
             if lbl:
                 lbl.setVisible(on)
         self.only_failed.setVisible(src in ("runs", "issues"))
@@ -848,7 +853,7 @@ class AddChartDialog(QDialog):
         self.hand_note.setText("Written by hand: the Simple form won't change it." if self.hand_written else "")
         self.back_btn.setVisible(self.hand_written)
         self.title.setPlaceholderText(chartquery.default_title(spec) if not self.hand_written else "Query")
-        self.blank_name.setPlaceholderText(chartquery.suggested_blank_name(
+        self.blank_name.setPlaceholderText("(blank)" if self.hand_written else chartquery.suggested_blank_name(
             spec.get("series") if self.show_as == "days" else spec.get("group")))
         self.series_blank_name.setPlaceholderText(chartquery.suggested_blank_name(spec.get("series")))
         self.series_blank_lbl.setText(f"and blank {chartquery.friendly(spec['series'])} as"
@@ -862,7 +867,12 @@ class AddChartDialog(QDialog):
                  simple=None if self.hand_written else spec,
                  title=self.title.text().strip() or self.title.placeholderText(),
                  dash=self.on_dash.isChecked(), export=self.on_export.isChecked())
-        if not self.hand_written:
+        if self.hand_written:                # the Blanks box works on queries written by hand too
+            b["show_blanks"] = self.show_blanks.isChecked()
+            b["blank_label"] = self.blank_name.text().strip()
+            b.pop("series_blank_label", None)
+        else:
+            b.pop("show_blanks", None)
             b["unit"] = chartquery.unit_for(spec)
             b["blank_label"] = chartquery.blanks_of(spec)[1]
             if self.show_as == "bars" and spec.get("series"):
@@ -906,7 +916,8 @@ class AddChartDialog(QDialog):
         if self.show_as == "pie":
             kind, li, _, _ = chartquery.shape(cols, rows, "pie")
             if kind == "pie":
-                self._fill_done([str(r[li]) if r[li] is not None else "(blank)" for r in rows])
+                shown = chartquery.tidy_blanks(self.result_block(), rows, [li])
+                self._fill_done([str(r[li]) if r[li] is not None else "(blank)" for r in shown])
                 b = self.result_block()          # the ticks as listed now
         try:
             parts = blocks.render(b, [self.tab], ctx) or []
@@ -994,7 +1005,7 @@ class TileDialog(AddChartDialog):
         split = self.show_as == "stat_split"
         for w in (self.group, self.blanks_w):     # Breakdown: group by a column, like a pie
             w.setVisible(split)
-            lbl = self.form.labelForField(w)
+            lbl = self.form.labelForField(w) or self.common.labelForField(w)
             if lbl:
                 lbl.setVisible(split)
 

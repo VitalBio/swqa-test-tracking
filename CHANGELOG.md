@@ -1,5 +1,8 @@
 # What's new
 
+## 3.2.4
+- **Blanks in charts you write in SQL.** The *Blanks* box now sits under *Show as*, so it's there on the SQL tab too. Give empty cells a name (like "No QA status"), or untick *Show blanks* to leave them out of the chart.
+
 ## 3.2.3
 - **Blanks in a split bar chart get their own name.** In a bar chart grouped by one column and split by another (e.g. *VER Priority* split by *QA Testing Status*), empty cells in both columns were called the same thing, e.g. *(blank)*. The split column's blanks now have their own name, under *Blanks* → *…and blank QA Testing Status as* (e.g. *To Be Reviewed*). By default it's *No status* for a status column.
 

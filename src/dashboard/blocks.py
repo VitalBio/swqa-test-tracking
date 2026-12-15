@@ -1037,6 +1037,8 @@ def _sql(b, tabs, ctx):
     except Exception as exc:
         return [Part(title, f'<span style="color:#A32D2D">Query error: {esc(str(exc))}</span>', wide=True)]
     kind, li, si, vi = chartquery.shape(cols, rows, b.get("show") or "auto")
+    if kind != "table":            # a hand-written query's blanks: renamed or left out (✎ Edit chart)
+        rows = chartquery.tidy_blanks(b, rows, ([li] if kind != "days" else []) + [si])
     unit = b.get("unit") or "rows"
     refs = cols.index("_rows") if "_rows" in cols else None
     ref_list = lambda r: [x for x in (r[refs] or "").split(",") if x] if refs is not None else []
