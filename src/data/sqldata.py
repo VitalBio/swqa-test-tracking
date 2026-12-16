@@ -53,12 +53,28 @@ def short_name(title):
     return title.replace(" End-to-End Tracker", "")
 
 
+_SPLIT = re.compile(r"\s*[,;\n]\s*")
+
+def parts(cell):
+    """A cell's values: "P0, P1" → ["P0", "P1"]; a blank cell → [""]."""
+    text = "" if cell is None else str(cell).strip()
+    return [p for p in _SPLIT.split(text) if p] or [""]
+
+def has_any(cell, *wanted):
+    """HAS_ANY(column, 'P0', 'P1'): the cell is one of these, or lists one ("P0, P1" has P0).
+    '' matches a blank cell. Case doesn't matter."""
+    want = {str(w).strip().lower() for w in wanted if w is not None}
+    whole = "" if cell is None else str(cell).strip().lower()
+    return int(whole in want or any(p.lower() in want for p in parts(cell)))
+
+
 class Database:
     def __init__(self, data, rng=None, row_filter=None):
         self.data, self.rng = data, rng
         self.row_filter = row_filter
         self.conn = sqlite3.connect(":memory:")
         self.conn.create_function("REGEXP", 2, lambda p, s: bool(s and re.search(p, s, re.I)))
+        self.conn.create_function("HAS_ANY", -1, has_any)
         self.rows_by_key = {}            # (tab title, sheet row) → row, for click-through
         self.tables, self.views = [], {}
         self._build()
@@ -264,6 +280,23 @@ class Database:
                                 f"WHERE {ident(column)} IS NOT NULL AND {ident(column)} != '' "
                                 f"ORDER BY 1 LIMIT {limit}")
         return [r[0] for r in cur.fetchall()]
+
+    def value_counts(self, name, column):
+        """[(value, rows)] for a filter's value list: cells listing several ("P0, P1") count
+        for each; blank cells come last as ""."""
+        counts = {}
+        for (cell,) in self.conn.execute(f"SELECT {ident(column)} FROM {ident(name)}"):
+            seen = set()
+            for p in parts(cell):
+                key = p.lower()
+                if key in seen:
+                    continue
+                seen.add(key)
+                hit = next((k for k in counts if k.lower() == key), p)
+                counts[hit] = counts.get(hit, 0) + 1
+        blank = counts.pop("", 0)
+        out = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0].lower()))
+        return out + ([("", blank)] if blank else [])
 
     def rows_for(self, refs):
         """Sheet rows for "tab title:row" references (from a query's _rows column), by tab."""

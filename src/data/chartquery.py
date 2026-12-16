@@ -21,8 +21,50 @@ from data import sqldata
 
 SHOW = [("pie", "Pie"), ("bars", "Bars"), ("table", "Table"), ("days", "Per day")]
 STAT_SHOW = [("stat_pct", "Percent of all"), ("stat", "Number"), ("stat_split", "Breakdown")]
-OPS = [("is", "is"), ("is not", "is not"), ("contains", "contains"),
-       ("is empty", "is empty"), ("is not empty", "is not empty")]
+# Only where: a column, one of these, and what to compare with (a list for any/none)
+OPS = [("any", "is any of"), ("none", "is none of"), ("contains", "contains"),
+       ("not contains", "doesn't contain"), ("is empty", "is empty"), ("is not empty", "is not empty"),
+       (">", "is more than / after"), ("<", "is less than / before"), ("last", "is in the last … days")]
+NO_VALUE = ("is empty", "is not empty")
+LIST_OPS = ("any", "none")
+
+def as_list(val):
+    """A filter's values: older charts saved one value as text."""
+    if isinstance(val, (list, tuple)):
+        return [str(v) for v in val]
+    return [] if val in (None, "") else [str(val)]
+
+def filter_sql(col, op, val):
+    """One "Only where" condition as SQL, or None if it isn't filled in yet."""
+    c = sqldata.ident(col)
+    if op in ("is", "is not"):                      # saved before 3.3.0
+        op, val = ("any" if op == "is" else "none"), as_list(val)
+    if op in LIST_OPS:
+        vals = as_list(val)
+        if not vals:
+            return None
+        has = f"HAS_ANY({c}, {', '.join(lit(v) for v in vals)})"
+        return has if op == "any" else f"NOT {has}"
+    if op in ("contains", "not contains"):
+        if not str(val or "").strip():
+            return None
+        like = f"{c} LIKE {lit('%' + str(val).strip() + '%')}"
+        return like if op == "contains" else f"({c} IS NULL OR NOT {like})"
+    if op == "is empty":
+        return f"({c} IS NULL OR TRIM({c}) = '')"
+    if op == "is not empty":
+        return f"({c} IS NOT NULL AND TRIM({c}) != '')"
+    text = str(val or "").strip()
+    if not text:
+        return None
+    if op == "last":
+        days = int(float(text)) if is_number(text) else None
+        return None if days is None else f"{c} >= date('now', 'localtime', '-{days} days')"
+    if op in (">", "<"):
+        if is_number(text):
+            return f"(TRIM({c}) != '' AND CAST({c} AS REAL) {op} {text})"
+        return f"(TRIM({c}) != '' AND {c} {op} {lit(text)})"
+    return None
 
 # what the Simple form can count: key → (label, table for "follow dates", table for all dates,
 #                                         date column, kind)
@@ -102,20 +144,11 @@ def to_sql(spec, db):
         dcol = dates
     if dcol:
         where.append(f"{q(dcol)} BETWEEN :start AND :end")
-    for col, op, val in spec.get("filters") or []:
-        if not col:
-            continue
-        c = q(col)
-        if op == "is":
-            cond.append(f"{c} = {lit(val)}")
-        elif op == "is not":
-            cond.append(f"({c} IS NULL OR {c} != {lit(val)})")
-        elif op == "contains":
-            cond.append(f"{c} LIKE {lit('%' + str(val) + '%')}")
-        elif op == "is empty":
-            cond.append(f"({c} IS NULL OR {c} = '')")
-        elif op == "is not empty":
-            cond.append(f"({c} IS NOT NULL AND {c} != '')")
+    own = [filter_sql(*(list(f) + [None, None])[:3]) for f in spec.get("filters") or [] if f and f[0]]
+    own = [x for x in own if x]
+    if len(own) > 1 and spec.get("match") == "any":     # Match: any of these
+        own = ["(" + "\n       OR ".join(own) + ")"]
+    cond += own
     show = spec.get("show", "pie")
     if show == "stat_pct":          # a tile: how many match, out of all
         match = " AND ".join(cond) or "1"

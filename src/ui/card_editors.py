@@ -9,8 +9,8 @@ from PyQt5.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QLineEdit, QPushButton, QFrame,
     QDialog, QFormLayout, QDialogButtonBox, QComboBox, QCheckBox, QTabWidget, QScrollArea,
     QToolButton, QListWidget, QListWidgetItem, QPlainTextEdit, QAbstractItemView,
-    QColorDialog, QTableWidget, QTableWidgetItem)
-from PyQt5.QtCore import Qt, QTimer
+    QColorDialog, QTableWidget, QTableWidgetItem, QMenu, QWidgetAction, QSpinBox)
+from PyQt5.QtCore import Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QFont, QColor, QPixmap, QIcon
 
 from dashboard import blocks
@@ -404,8 +404,14 @@ class AddChartDialog(QDialog):
         add_filter = QPushButton("+ Add filter")
         add_filter.setObjectName("link")
         add_filter.clicked.connect(lambda: self._add_filter())
+        self.match = QComboBox()             # shown once there are two or more filters
+        self.match.addItem("Rows that match all of these", "all")
+        self.match.addItem("Rows that match any of these", "any")
+        self.match.currentIndexChanged.connect(self._changed)
+        self.match.setVisible(False)
         filters = QVBoxLayout()
         filters.setContentsMargins(0, 0, 0, 0)
+        filters.addWidget(self.match, 0, Qt.AlignLeft)
         filters.addLayout(self.filters_box)
         filters.addWidget(add_filter, 0, Qt.AlignLeft)
         self.filters_w = QWidget()
@@ -474,7 +480,8 @@ class AddChartDialog(QDialog):
         hint = _small_label("Tables: one per tab, by name (e.g. \"Hardware Support Tickets\").  Views: runs, "
                             "issues, all_issues, resolutions, bugs.  :start and :end are the dashboard's "
                             "dates.  Add GROUP_CONCAT(_tab || ':' || _row) AS _rows to make slices "
-                            "clickable.", MUTED)
+                            "clickable.  HAS_ANY(\"VER Priority\", 'P0', 'P1') matches cells like \"P0, P1\".",
+                            MUTED)
         hint.setWordWrap(True)
         tables = QPushButton("Tables and columns…")
         tables.setObjectName("link")
@@ -617,6 +624,7 @@ class AddChartDialog(QDialog):
             it = self.cols.item(k)
             it.setCheckState(Qt.Checked if (it.data(Qt.UserRole) in chosen or (not chosen and k < 5))
                              else Qt.Unchecked)
+        self.match.setCurrentIndex(max(self.match.findData(spec.get("match") or "all"), 0))
         for f in spec.get("filters") or []:
             self._add_filter(*f)
         show_blanks, _ = chartquery.blanks_of(spec)
@@ -676,9 +684,11 @@ class AddChartDialog(QDialog):
             w = self.filters_box.takeAt(0).widget()
             if w:
                 w.deleteLater()
-        self._changed()
+        self._filters_changed()
 
-    def _add_filter(self, col=None, op="is", value=""):
+    def _add_filter(self, col=None, op="any", value=None):
+        if op in ("is", "is not"):                         # saved before 3.3.0
+            op, value = ("any" if op == "is" else "none"), chartquery.as_list(value)
         row = QWidget()
         h = QHBoxLayout(row)
         h.setContentsMargins(0, 0, 0, 0)
@@ -690,35 +700,64 @@ class AddChartDialog(QDialog):
         for k, label in chartquery.OPS:
             o.addItem(label, k)
         o.setCurrentIndex(max(o.findData(op), 0))
-        v = QComboBox()
-        v.setEditable(True)
-        v.setMinimumWidth(140)
+        pick = ValuePicker()                               # is any of / is none of
+        pick.set_values(chartquery.as_list(value) if op in chartquery.LIST_OPS else [])
+        text = QComboBox()                                 # contains, more/less than
+        text.setEditable(True)
+        text.setMinimumWidth(140)
+        days = QSpinBox()                                  # in the last … days
+        days.setRange(1, 3650)
+        days.setSuffix(" days")
+        days.setValue(int(float(value)) if op == "last" and chartquery.is_number(value or "") else 7)
+        if op not in chartquery.LIST_OPS + ("last",):
+            text.setCurrentText(str(value or ""))
 
         def fill_values(*_):
-            keep = v.currentText()
-            v.blockSignals(True)
-            v.clear()
+            table = chartquery.table_for({"source": self.src.currentData(), "dates": "ignore"})
             try:
-                v.addItems([str(x) for x in self.db.distinct(chartquery.table_for(
-                    {"source": self.src.currentData(), "dates": "ignore"}), c.currentData())])
+                counts = self.db.value_counts(table, c.currentData())
             except Exception:
-                pass
-            v.setCurrentText(keep or value)
-            v.blockSignals(False)
+                counts = []
+            pick.set_options(counts)
+            keep = text.currentText()
+            text.blockSignals(True)
+            text.clear()
+            text.addItems([v for v, _ in counts if v])
+            text.setCurrentText(keep)
+            text.blockSignals(False)
+
+        def show_value(*_):
+            k = o.currentData()
+            pick.setVisible(k in chartquery.LIST_OPS)
+            text.setVisible(k in ("contains", "not contains", ">", "<"))
+            days.setVisible(k == "last")
         fill_values()
+        show_value()
         x = QPushButton("×")
         x.setFixedWidth(30)
-        x.clicked.connect(lambda: (row.setParent(None), row.deleteLater(), self._changed()))
-        c.currentIndexChanged.connect(fill_values)
+        x.clicked.connect(lambda: (row.setParent(None), row.deleteLater(), self._filters_changed()))
+        c.currentIndexChanged.connect(lambda *_: (pick.set_values([]), fill_values()))
         for w in (c, o):
             w.currentIndexChanged.connect(self._changed)
-        o.currentIndexChanged.connect(lambda *_: v.setVisible(o.currentData() not in ("is empty", "is not empty")))
-        v.currentTextChanged.connect(self._changed)
-        for w in (c, o, v, x):
-            h.addWidget(w, 1 if w is v else 0)
-        v.setVisible(op not in ("is empty", "is not empty"))
-        row.parts = (c, o, v)
+        o.currentIndexChanged.connect(show_value)
+        pick.changed.connect(self._changed)
+        text.currentTextChanged.connect(self._changed)
+        days.valueChanged.connect(self._changed)
+        for w in (c, o, pick, text, days, x):
+            h.addWidget(w, 1 if w in (pick, text) else 0)
+
+        def value_of():
+            k = o.currentData()
+            return (pick.values() if k in chartquery.LIST_OPS else str(days.value()) if k == "last"
+                    else "" if k in chartquery.NO_VALUE else text.currentText().strip())
+        row.parts = (c, o, value_of)
         self.filters_box.addWidget(row)
+        self._filters_changed()
+
+    def _filters_changed(self):
+        n = sum(1 for k in range(self.filters_box.count())
+                if hasattr(self.filters_box.itemAt(k).widget(), "parts"))
+        self.match.setVisible(n > 1)
         self._changed()
 
     def spec(self):
@@ -733,9 +772,10 @@ class AddChartDialog(QDialog):
             "series": self.series.currentData(),
             "columns": [self.cols.item(k).data(Qt.UserRole) for k in range(self.cols.count())
                         if self.cols.item(k).checkState() == Qt.Checked],
-            "filters": [[w.parts[0].currentData(), w.parts[1].currentData(), w.parts[2].currentText()]
+            "filters": [[w.parts[0].currentData(), w.parts[1].currentData(), w.parts[2]()]
                         for w in (self.filters_box.itemAt(k).widget() for k in range(self.filters_box.count()))
-                        if w is not None and hasattr(w, "parts")],
+                        if w is not None and hasattr(w, "parts") and w.parent() is not None],
+            "match": self.match.currentData() or "all",
             "dates": self.dates.currentData() or "follow",
             "show": self.show_as,
             "show_blanks": self.show_blanks.isChecked(),
@@ -940,6 +980,101 @@ class AddChartDialog(QDialog):
             h.addWidget(lbl, 1)
         h.addStretch(0 if any(p.wide for p in parts) else 1)
         self.pv_chart.setWidget(box)
+
+
+class ValuePicker(QToolButton):
+    """"is any of" values: a button showing what's ticked, opening a searchable list of the
+    column's values with how many rows have each. "P0, P1" cells count under P0 and P1."""
+    changed = pyqtSignal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setPopupMode(QToolButton.InstantPopup)
+        self.setToolButtonStyle(Qt.ToolButtonTextOnly)
+        self.setMinimumWidth(180)
+        self.setStyleSheet("QToolButton { text-align: left; padding: 4px 8px; }"
+                           "QToolButton::menu-indicator { image: none; width: 0; }")
+        self.setSizePolicy(self.sizePolicy().Expanding, self.sizePolicy().Fixed)
+        self._chosen = []
+        menu = QMenu(self)
+        box = QWidget()
+        v = QVBoxLayout(box)
+        v.setContentsMargins(6, 6, 6, 6)
+        v.setSpacing(4)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search…")
+        self.search.textChanged.connect(self._search)
+        self.list = QListWidget()
+        self.list.setMinimumWidth(260)
+        self.list.setMinimumHeight(220)
+        self.list.itemChanged.connect(self._ticked)
+        links = QHBoxLayout()
+        for text, on in (("All", True), ("None", False)):
+            b = QPushButton(text)
+            b.setObjectName("link")
+            b.clicked.connect(lambda _=False, on=on: self._tick_all(on))
+            links.addWidget(b)
+        links.addStretch(1)
+        v.addWidget(self.search)
+        v.addWidget(self.list)
+        v.addLayout(links)
+        act = QWidgetAction(menu)
+        act.setDefaultWidget(box)
+        menu.addAction(act)
+        menu.aboutToShow.connect(lambda: (self.search.clear(), self.search.setFocus()))
+        self.setMenu(menu)
+        self._label()
+
+    def set_options(self, counts):
+        """counts: [(value, rows)], "" for blank cells."""
+        self.list.blockSignals(True)
+        self.list.clear()
+        have = {v.lower() for v, _ in counts}
+        extra = [(v, 0) for v in self._chosen if v.lower() not in have]    # kept, though none now
+        for value, n in counts + extra:
+            it = QListWidgetItem(f"{value or '(blank)'}   ·  {n}")
+            it.setData(Qt.UserRole, value)
+            it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+            it.setCheckState(Qt.Checked if value.lower() in {c.lower() for c in self._chosen} else Qt.Unchecked)
+            self.list.addItem(it)
+        self.list.blockSignals(False)
+
+    def values(self):
+        return list(self._chosen)
+
+    def set_values(self, values):
+        self._chosen = list(values)
+        self.list.blockSignals(True)
+        for k in range(self.list.count()):
+            it = self.list.item(k)
+            it.setCheckState(Qt.Checked if it.data(Qt.UserRole) in self._chosen else Qt.Unchecked)
+        self.list.blockSignals(False)
+        self._label()
+
+    def _ticked(self, *_):
+        self._chosen = [self.list.item(k).data(Qt.UserRole) for k in range(self.list.count())
+                        if self.list.item(k).checkState() == Qt.Checked]
+        self._label()
+        self.changed.emit()
+
+    def _tick_all(self, on):
+        self.list.blockSignals(True)
+        for k in range(self.list.count()):
+            if not self.list.item(k).isHidden():
+                self.list.item(k).setCheckState(Qt.Checked if on else Qt.Unchecked)
+        self.list.blockSignals(False)
+        self._ticked()
+
+    def _search(self, text):
+        for k in range(self.list.count()):
+            it = self.list.item(k)
+            it.setHidden(bool(text) and text.lower() not in it.text().lower())
+
+    def _label(self):
+        names = [v or "(blank)" for v in self._chosen]
+        text = ", ".join(names) if names else "Pick values…"
+        self.setText((text if len(text) <= 40 else text[:38] + "…") + "  ▾")
+        self.setToolTip("\n".join(names))
 
 
 def tile_default_spec(tab):

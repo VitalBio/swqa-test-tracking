@@ -1,5 +1,13 @@
 # What's new
 
+## 3.3.0
+- **Better filters for dashboard charts.** In ✎ Edit chart → *Only where*:
+  - **is any of / is none of**: tick several values from a list that shows how many rows have each. A cell like "P0, P1" counts as both P0 and P1, so "VER Priority is any of P0, P1" picks it up. No SQL needed.
+  - **Match all or any**: once a chart has two or more filters, choose whether rows must match all of them or just one.
+  - **doesn't contain**, **is more than / after**, **is less than / before**, and **is in the last … days** for dates.
+  - Charts you already made keep the same numbers.
+- In SQL, `HAS_ANY("VER Priority", 'P0', 'P1')` does the same "any of" match.
+
 ## 3.2.4
 - **Blanks in charts you write in SQL.** The *Blanks* box now sits under *Show as*, so it's there on the SQL tab too. Give empty cells a name (like "No QA status"), or untick *Show blanks* to leave them out of the chart.
 
