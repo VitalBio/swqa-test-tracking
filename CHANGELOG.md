@@ -1,5 +1,10 @@
 # What's new
 
+## 3.4.0
+- **See your JIRA connection.** ⚙ Settings has a new **JIRA** box. It shows who your app is signed in to JIRA as, with a **Test** button, or how to set it up in three steps if it isn't connected yet. If the token stops working, it tells you how to make a new one.
+- JIRA is only needed for the **Change Log** and for syncing **Feature Testing**. Everyone else sees what that person's app saves to the sheet.
+- If JIRA hasn't been set up on your Mac and Feature Testing hasn't been synced yet, the JIRA line at the bottom of the sidebar says so. Click it to set it up.
+
 ## 3.3.0
 - **Better filters for dashboard charts.** In ✎ Edit chart → *Only where*:
   - **is any of / is none of**: tick several values from a list that shows how many rows have each. A cell like "P0, P1" counts as both P0 and P1, so "VER Priority is any of P0, P1" picks it up. No SQL needed.

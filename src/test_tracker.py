@@ -275,7 +275,7 @@ class TrackerApp(QMainWindow):
         self.conn_lbl = self.sidebar.conn_title
         self.jira_lbl = self.sidebar.jira
         self.jira_lbl.mousePressEvent = lambda e: (self.sync_testing(force=True)
-                                                   if changelog.has_credentials() else None)
+                                                   if changelog.has_credentials() else self.open_jira())
         self.update_btn = self.sidebar.update_btn
         self.update_btn.clicked.connect(self._install_update)
         self.tabs.currentChanged.connect(self._page_changed)
@@ -391,6 +391,8 @@ class TrackerApp(QMainWindow):
             text, dot = "JIRA · syncing…", "warn"
         elif state == "failed":
             text, dot = "JIRA sync failed" + (f" · last {stamp}" if stamp else ""), "bad"
+        elif when is None and not changelog.has_credentials():
+            text, dot = "JIRA · not set up — click to connect", "off"
         elif when is None:
             text, dot = "JIRA · not synced yet", "off"
         else:
@@ -398,8 +400,17 @@ class TrackerApp(QMainWindow):
         mine = changelog.has_credentials()
         tip = detail or ("Feature Testing, from JIRA's Testing tickets. " +
                          ("Synced by your app every few minutes — click to sync now." if mine
-                          else "Synced by the admin's app every few minutes."))
-        self.sidebar.set_jira(text, dot, tip, clickable=mine)
+                          else "Synced by the admin's app every few minutes. JIRA isn't set up on "
+                               "this Mac — click to see how (only needed to sync or make change logs)."))
+        self.sidebar.set_jira(text, dot, tip, clickable=True)
+
+    def open_jira(self):
+        """The JIRA & GitHub connection, with how to set it up (sidebar JIRA line)."""
+        from ui.settings_dialogs import TokensDialog
+        if TokensDialog(self).exec_() == QDialog.Accepted:
+            self._set_jira()
+            if changelog.has_credentials():
+                self.sync_testing(force=True)
 
     def _fill_releases(self):
         self.release.blockSignals(True)

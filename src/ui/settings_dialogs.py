@@ -6,7 +6,7 @@ from PyQt5.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QLineEdit,
     QPushButton, QMessageBox, QFrame, QDialog, QFormLayout, QDialogButtonBox, QFileDialog,
     QComboBox, QScrollArea, QListWidget, QListWidgetItem, QSizePolicy, QColorDialog)
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import Qt, QThreadPool, QTimer
 from PyQt5.QtGui import QColor
 
 from dashboard import charts
@@ -14,7 +14,7 @@ from data import store
 from integrations import changelog
 
 from app_info import APP_CHANNEL, APP_VERSION
-from ui.common import MUTED, _small_label, _visible_rows
+from ui.common import GREEN, MUTED, RED, _Task, _small_label, _visible_rows
 
 
 # ── settings ──────────────────────────────────────────────────────────────────
@@ -102,6 +102,10 @@ class SettingsDialog(QDialog):
         root.addLayout(creds_row)
         root.addWidget(hint)
         root.addSpacing(6)
+        root.addWidget(_small_label("JIRA"))
+        self.jira = JiraStatus(self)
+        root.addWidget(self.jira)
+        root.addSpacing(6)
         root.addWidget(_small_label("Admin"))
         root.addLayout(admin_row)
         root.addSpacing(6)
@@ -122,6 +126,10 @@ class SettingsDialog(QDialog):
         ver_row.addWidget(versions_btn)
         root.addLayout(ver_row)
         root.addWidget(buttons)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        _fit(self)
 
     def _fill_list(self):
         self.list.clear()
@@ -381,12 +389,113 @@ class ColorsDialog(QDialog):
             self.changed_passcode = dlg.passcode()
 
 
+# ── JIRA connection ───────────────────────────────────────────────────────────
+
+def _fit(dialog):
+    """Grow a dialog to fit wrapped text once it knows its width (Qt guesses short at first)."""
+    def go():
+        try:
+            dialog.layout().activate()
+            dialog.resize(dialog.width(), max(dialog.height(), dialog.layout().totalHeightForWidth(dialog.width())
+                                              if dialog.layout().hasHeightForWidth() else dialog.sizeHint().height()))
+        except (RuntimeError, AttributeError):       # closed, or not laid out yet
+            pass
+    QTimer.singleShot(0, go)
+
+JIRA_TOKEN_URL = "https://id.atlassian.com/manage-profile/security/api-tokens"
+JIRA_USES = ("Used for the <b>Change Log</b> and syncing <b>Feature Testing</b>. Only the person who "
+             "does those needs it: everyone else sees what their app saves to the sheet.")
+JIRA_STEPS = (f'<ol style="margin:4px 0 0 -18px;">'
+              f'<li>Open <a href="{JIRA_TOKEN_URL}">Atlassian → API tokens</a> and sign in with your '
+              f'Vital email.</li>'
+              f'<li>Click <b>Create API token</b>, name it <i>Quest Log</i>, and copy it.</li>'
+              f'<li>Click <b>Set up JIRA…</b> here, paste your email and the token, click <b>Test</b>, '
+              f'then <b>Save</b>.</li></ol>'
+              f'The token stays in this Mac\'s Keychain, never in the sheet.')
+
+
+class JiraStatus(QFrame):
+    """Settings → JIRA: whether this Mac is connected (and as whom), what it's for, and how
+    to set it up when it isn't."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setObjectName("jiraStatus")
+        self.setStyleSheet("QFrame#jiraStatus { border: 1px solid rgba(128,128,128,0.35); border-radius: 8px; }")
+        self._task = None
+        self.state = QLabel()
+        self.state.setTextFormat(Qt.RichText)
+        self.state.setWordWrap(True)
+        self.detail = QLabel()
+        self.detail.setTextFormat(Qt.RichText)
+        self.detail.setWordWrap(True)
+        self.detail.setOpenExternalLinks(True)
+        self.detail.setStyleSheet(f"color:{MUTED}; font-size:11px;")
+        self.button = QPushButton()
+        self.button.clicked.connect(self._open)
+        self.test_btn = QPushButton("Test")
+        self.test_btn.clicked.connect(self.refresh)
+        top = QHBoxLayout()
+        top.addWidget(self.state, 1)
+        top.addWidget(self.test_btn)
+        top.addWidget(self.button)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(12, 10, 12, 10)
+        v.setSpacing(6)
+        v.addLayout(top)
+        v.addWidget(self.detail)
+        self.refresh()
+
+    def refresh(self):
+        c = changelog.credentials()
+        gh = ("GitHub: a token is saved." if c["github"] else
+              "GitHub: uses your SSH key (no token needed).")
+        if not (c["jira_email"] and c["jira"]):
+            self.state.setText(f'<span style="color:{RED};">●</span>&nbsp; <b>JIRA isn\'t set up on this Mac</b>')
+            self.detail.setText(JIRA_USES + "<br><br><b>To set it up:</b>" + JIRA_STEPS)
+            self.button.setText("Set up JIRA…")
+            self.test_btn.hide()
+            _fit(self.window())
+            return
+        self.button.setText("Change…")
+        self.test_btn.show()
+        self.test_btn.setEnabled(False)
+        self.state.setText(f'<span style="color:{MUTED};">●</span>&nbsp; <b>JIRA</b> · checking '
+                           f'{c["jira_email"]}…')
+        self.detail.setText(JIRA_USES + "<br>" + gh)
+        task = _Task(lambda: changelog.test_jira(c["jira_email"], c["jira"]))
+        task.signals.done.connect(lambda name: self._show(True, f"Connected as <b>{name}</b>",
+                                                          f"Signed in as {c['jira_email']}. " + gh))
+        task.signals.failed.connect(lambda exc: self._show(False, f"Couldn't sign in as {c['jira_email']}: {exc}",
+                                                           fix=True))
+        self._task = task
+        QThreadPool.globalInstance().start(task)
+
+    def _show(self, ok, text, who="", fix=False):
+        try:
+            self.test_btn.setEnabled(True)
+        except RuntimeError:            # the dialog closed while checking
+            return
+        dot = GREEN if ok else RED
+        self.state.setText(f'<span style="color:{dot};">●</span>&nbsp; <b>JIRA</b> · {text}')
+        if who:
+            self.detail.setText(who + "<br>" + JIRA_USES)
+        _fit(self.window())
+        if fix:
+            self.detail.setText(JIRA_USES + "<br><br>The token may have expired or been revoked. "
+                                "<b>To make a new one:</b>" + JIRA_STEPS.replace("Set up JIRA…", "Change…"))
+
+    def _open(self):
+        if TokensDialog(self.window()).exec_() == QDialog.Accepted:
+            self.refresh()
+
+
 class TokensDialog(QDialog):
     """GitHub and JIRA tokens for making change logs. Kept in this Mac's Keychain."""
 
     def __init__(self, parent):
         super().__init__(parent)
-        self.setWindowTitle("Change log tokens")
+        self.setWindowTitle("JIRA & GitHub connection")
         self.setMinimumWidth(620)
         creds = changelog.credentials()
         intro = QLabel(
@@ -395,6 +504,14 @@ class TokensDialog(QDialog):
             "a JIRA API token. It's kept in this Mac's Keychain, never in the sheet. Coworkers don't need "
             "any of this: the change logs you make are saved to the sheet for everyone.")
         intro.setWordWrap(True)
+        steps = None
+        if not (creds["jira_email"] and creds["jira"]):
+            steps = QLabel("<b>Setting up JIRA:</b>" + JIRA_STEPS.replace(
+                "Click <b>Set up JIRA…</b> here, paste", "Paste").replace(", click <b>Test</b>, then <b>Save</b>",
+                                                                          " below, click <b>Test</b>, then <b>Save</b>"))
+            steps.setTextFormat(Qt.RichText)
+            steps.setWordWrap(True)
+            steps.setOpenExternalLinks(True)
         self.gh = QLineEdit(creds["github"])
         self.gh.setEchoMode(QLineEdit.Password)
         self.gh.setPlaceholderText("github_pat_…")
@@ -431,8 +548,14 @@ class TokensDialog(QDialog):
         bottom.addWidget(buttons)
         root = QVBoxLayout(self)
         root.addWidget(intro)
+        if steps:
+            root.addWidget(steps)
         root.addLayout(form)
         root.addLayout(bottom)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        _fit(self)
 
     def _test(self):
         QApplication.setOverrideCursor(Qt.WaitCursor)
